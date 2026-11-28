@@ -67,7 +67,7 @@ def test_active_season_is_found(client: TestClient) -> None:
     response = client.get("/v1/seasons/active")
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"id", "starts_at", "ends_at"}
+    assert set(body) == {"id", "starts_at", "ends_at", "paused"}
     assert body["id"] == active
     assert body["starts_at"] < body["ends_at"]
 
