@@ -26,9 +26,11 @@ services:
       DOMAIN: ${DOMAIN:-}
       ACME_EMAIL: ${ACME_EMAIL:-}
       # Admin panel site (W5-1): its host name and the team IPs (space-separated CIDRs) allowed
-      # to reach it. From infra/.env on the VM, never committed; unset means nobody gets in.
-      ADMIN_DOMAIN: ${ADMIN_DOMAIN:-}
-      ADMIN_ALLOWED_IPS: ${ADMIN_ALLOWED_IPS:-}
+      # to reach it. From infra/.env on the VM, never committed. The defaults (a name nobody
+      # owns, TEST-NET-1) let nobody in; they must live here, because an EMPTY value would make
+      # the whole Caddyfile fail to parse and take the API site down with it.
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN:-admin.invalid}
+      ADMIN_ALLOWED_IPS: ${ADMIN_ALLOWED_IPS:-192.0.2.1/32}
     volumes:
       # The folder, not the file: a file mount keeps the old file after a checkout replaces it,
       # while deploy.sh reloads Caddy from this path.
