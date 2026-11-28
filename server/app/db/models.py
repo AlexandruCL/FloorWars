@@ -34,7 +34,7 @@ from sqlalchemy.dialects.postgresql import (
     ExcludeConstraint,
     Range,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, query_expression
 
 from app.constants import OTP_MAX_ATTEMPTS
 from app.db.base import Base
@@ -64,6 +64,8 @@ class User(Base):
     age_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Admin panel access (0008_w5_admin). Set only by SQL on the VM, never through the API.
     is_admin: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # Not a column: the admin panel's flag count, loaded only with ``with_expression``.
+    flags: Mapped[int | None] = query_expression()
 
 
 class Device(Base):
