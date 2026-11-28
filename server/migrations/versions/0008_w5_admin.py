@@ -11,8 +11,8 @@ PostgreSQL 11+), one nullable text column and one new table; nothing existing ch
   active row (partial unique index ``ix_classifier_config_active``). Seeded with the plan 3.3
   starting values as ``rules-1`` (active).
 
-The downgrade drops the table and the three columns: every stored threshold version and admin flag is
-lost, a paused season runs again, and the resolution notes are lost.
+The downgrade drops the table and the three columns: every stored threshold version, admin flag
+and resolution note is lost, and a paused season runs again.
 
 Revision ID: 0008_w5_admin
 Revises: 0006_landing_scan
