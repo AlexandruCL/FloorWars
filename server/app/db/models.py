@@ -62,6 +62,8 @@ class User(Base):
     # for rows created before 0002; the API never creates a user without them.
     terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     age_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Admin panel access (0008_w5_admin). Set only by SQL on the VM, never through the API.
+    is_admin: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
 
 
 class Device(Base):
@@ -103,6 +105,8 @@ class Season(Base):
 
     id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
     active_during: Mapped[Range[datetime]] = mapped_column(TSTZRANGE())
+    # Written only by ``app.seasons.state.set_paused`` (0008_w5_admin).
+    paused: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
 
 
 class TeamMembership(Base):
@@ -301,6 +305,9 @@ class FraudFlag(Base):
             postgresql_where=text("resolved_at IS NULL"),
         ),
         Index("ix_fraud_flag_user_id", "user_id"),  # 0005_fk_indexes
+        CheckConstraint(
+            "char_length(resolution_note) <= 500", name="resolution_note_length"
+        ),  # 0008_w5_admin
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
@@ -310,6 +317,8 @@ class FraudFlag(Base):
     rule: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = _created_at()
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set with ``resolved_at`` in the admin panel (0008_w5_admin); data about the user, exported.
+    resolution_note: Mapped[str | None] = mapped_column(Text)
 
 
 class TeamBuildingScore(Base):
@@ -381,3 +390,25 @@ class LandingScan(Base):
     points: Mapped[int] = mapped_column(Integer)
     scanned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created_at()
+
+
+class ClassifierConfig(Base):
+    """A version of the phone classifier's thresholds (0008_w5_admin, ``GET /v1/config``).
+
+    At most one row is active (partial unique index). Old rows stay, so a rollback is one
+    activation. The server's own plausibility bounds do not read this table (decision Q7).
+    """
+
+    __tablename__ = "classifier_config"
+    __table_args__ = (
+        Index(
+            "ix_classifier_config_active", "active", unique=True, postgresql_where=text("active")
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    version: Mapped[str] = mapped_column(Text, unique=True)
+    thresholds: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    active: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    created_at: Mapped[datetime] = _created_at()
+    created_by_hash: Mapped[str | None] = mapped_column(Text)
