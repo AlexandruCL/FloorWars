@@ -108,6 +108,41 @@ services:
       - no-new-privileges:true
     logging: *logging
 
+  # Celery worker with beat in the same process (W5-3, decided 2026-11-28, Q8): season close
+  # every minute, partitions and retention daily (app/jobs/worker.py). Same image as api. Its
+  # floorwars_database_url is the migration role's URL: partitions are created and dropped with
+  # DDL. Only on the data network (Postgres, Valkey); no ports, no internet.
+  worker:
+    image: ${API_IMAGE:-ghcr.io/alexandrucl/floorwars-api}:${API_TAG:?set API_TAG to the git sha to run}
+    restart: unless-stopped
+    command:
+      ["celery", "-A", "app.jobs.worker", "worker", "-B", "--concurrency", "1",
+       "-s", "/tmp/celerybeat-schedule"]
+    environment:
+      FLOORWARS_LOG_LEVEL: ${FLOORWARS_LOG_LEVEL:-INFO}
+    secrets:
+      - source: migration_database_url
+        target: floorwars_database_url
+      - source: valkey_url
+        target: floorwars_valkey_url
+    networks:
+      - data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    healthcheck:
+      disable: true # the image's HEALTHCHECK probes the API's /healthz
+    mem_limit: 384m # 4 GiB VM: one beat, one pool process
+    read_only: true
+    tmpfs:
+      - /tmp # beat's schedule file
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
   postgres:
     image: postgis/postgis:18-3.6
     restart: unless-stopped
@@ -167,8 +202,6 @@ services:
     logging: *logging
 
   # Later weeks (placeholders only, not services yet):
-  # worker:     Celery worker, same image as api, networks app + data (Week 2/4).
-  # scheduler:  Celery beat (Week 4).
   # admin:      SQLAdmin, reachable only from team IPs through Caddy (Week 5).
   # monitoring: prometheus, grafana, loki, alloy, alertmanager, node_exporter, cadvisor,
   #             postgres_exporter on the `monitoring` network (Week 5, plan 7.8).
