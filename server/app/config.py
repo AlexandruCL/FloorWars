@@ -79,6 +79,9 @@ class Settings(BaseSettings):
     log_level: LogLevel = "INFO"
     database_url: SecretStr | None = None
     valkey_url: SecretStr | None = None
+    # Celery broker and results (W5-3): the Valkey of ``valkey_url`` with this database index
+    # instead of its own, so the queues never mix with the leaderboard keys.
+    celery_valkey_db: int = Field(default=1, ge=0, le=15)
 
     # Sign-in (plan 7.9). Comma-separated list in the environment, compared lower-case.
     allowed_email_domains: Annotated[tuple[str, ...], NoDecode] = ("student.upt.ro",)
