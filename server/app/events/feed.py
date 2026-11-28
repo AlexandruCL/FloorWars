@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC
 from typing import cast
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db.models import GameEvent, Team, TeamMembership
@@ -67,15 +67,18 @@ def joined_seasons(db: Session, user_id: uuid.UUID) -> set[int]:
 def events_after(db: Session, user_id: uuid.UUID, since: int, limit: int) -> EventPage:
     """The user's visible events with ``id > since``, ascending, at most ``limit``.
 
-    Known window: ids are assigned at insert, so a lower id can commit after a higher one; a poll
-    whose ``since`` already passed it never sees it (the socket delivers it live).
+    Ids are assigned at insert, so a lower id can commit after a higher one. Only rows written by
+    a transaction older than every transaction still running (``txid`` below the snapshot's
+    ``xmin``) are returned, so a poll does not move ``since`` past a row still in flight; those
+    rows come in a later poll (the socket delivers them live). Known gap: a transaction that got
+    its id earlier but inserts its event later can still pass (decision pending, see W5-3).
     """
-    # TODO(week 5): xid8 + pg_snapshot_xmin filter on the feed
     joined = select(TeamMembership.season_id).where(TeamMembership.user_id == user_id)
+    settled = GameEvent.txid < func.pg_snapshot_xmin(func.pg_current_snapshot())
     rows = list(
         db.execute(
             select(GameEvent)
-            .where(GameEvent.id > since, GameEvent.season_id.in_(joined))
+            .where(GameEvent.id > since, GameEvent.season_id.in_(joined), settled)
             .order_by(GameEvent.id)
             .limit(limit + 1)
         ).scalars()
