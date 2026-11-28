@@ -25,6 +25,10 @@ services:
     environment:
       DOMAIN: ${DOMAIN:-}
       ACME_EMAIL: ${ACME_EMAIL:-}
+      # Admin panel site (W5-1): its host name and the team IPs (space-separated CIDRs) allowed
+      # to reach it. From infra/.env on the VM, never committed; unset means nobody gets in.
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN:-}
+      ADMIN_ALLOWED_IPS: ${ADMIN_ALLOWED_IPS:-}
     volumes:
       # The folder, not the file: a file mount keeps the old file after a checkout replaces it,
       # while deploy.sh reloads Caddy from this path.
@@ -73,6 +77,46 @@ services:
         target: floorwars_qr_hmac_key
       - source: acs_access_key
         target: floorwars_acs_access_key
+    networks:
+      - app
+      - data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+  # Admin panel (W5-1, plan 7.1): SQLAdmin only, same image as api, its own ASGI app
+  # (app.admin.main). No ports: Caddy proxies the admin site to it from the team IPs only.
+  admin:
+    image: ${API_IMAGE:-ghcr.io/alexandrucl/floorwars-api}:${API_TAG:?set API_TAG to the git sha to run}
+    restart: unless-stopped
+    command: ["uvicorn", "app.admin.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      FLOORWARS_ENV: ${FLOORWARS_ENV:-prod}
+      FLOORWARS_LOG_LEVEL: ${FLOORWARS_LOG_LEVEL:-INFO}
+      FORWARDED_ALLOW_IPS: ${APP_SUBNET:-172.29.40.0/24} # client IP for the sign-in rate limits
+      FLOORWARS_MAIL_BACKEND: ${FLOORWARS_MAIL_BACKEND:-acs}
+      FLOORWARS_ACS_ENDPOINT: ${FLOORWARS_ACS_ENDPOINT:-}
+      FLOORWARS_MAIL_FROM: ${FLOORWARS_MAIL_FROM:-}
+      FLOORWARS_ALLOWED_EMAIL_DOMAINS: ${FLOORWARS_ALLOWED_EMAIL_DOMAINS:-student.upt.ro}
+    # No jwt_signing_key or qr_hmac_key: the panel issues no API tokens and signs no stickers.
+    secrets:
+      - source: database_url
+        target: floorwars_database_url
+      - source: valkey_url
+        target: floorwars_valkey_url
+      - source: acs_access_key
+        target: floorwars_acs_access_key
+      - source: admin_session_key
+        target: floorwars_admin_session_key
     networks:
       - app
       - data
@@ -169,7 +213,6 @@ services:
   # Later weeks (placeholders only, not services yet):
   # worker:     Celery worker, same image as api, networks app + data (Week 2/4).
   # scheduler:  Celery beat (Week 4).
-  # admin:      SQLAdmin, reachable only from team IPs through Caddy (Week 5).
   # monitoring: prometheus, grafana, loki, alloy, alertmanager, node_exporter, cadvisor,
   #             postgres_exporter on the `monitoring` network (Week 5, plan 7.8).
   # backup:     pgBackRest to Azure Blob (Week 5, plan 7.7).
@@ -207,3 +250,5 @@ secrets:
     file: ${SECRETS_DIR:-/run/secrets/floorwars}/acs_access_key
   migration_database_url:
     file: ${SECRETS_DIR:-/run/secrets/floorwars}/migration_database_url
+  admin_session_key: # 64 hex characters; signs the admin panel's session cookie
+    file: ${SECRETS_DIR:-/run/secrets/floorwars}/admin_session_key
