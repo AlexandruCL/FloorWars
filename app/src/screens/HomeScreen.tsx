@@ -15,6 +15,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { api } from '../api/client';
 import { PickCheckin } from '../checkin/PickCheckin';
 import { seasonText, useMe } from '../data/myTeam';
+import { PausedNotice } from '../season/paused';
 import { clock, useRead } from '../data/useRead';
 import { localMidnight, todayFigures } from '../history/today';
 import {
@@ -401,6 +402,7 @@ export function HomeScreen({ navigation }: Props) {
         />
       }
     >
+      <PausedNotice />
       {team && me.data && (
         <View style={styles.top}>
           <TeamTag code={team.code} color={team.color_hex} />

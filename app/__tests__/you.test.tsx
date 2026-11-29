@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import { api } from '../src/api/client';
 import { clearReadCache } from '../src/data/useRead';
 import { YouScreen } from '../src/screens/YouScreen';
@@ -63,4 +63,23 @@ test('your team, season figures and the last three climbs', async () => {
   expect(screen.getByText('86 steps, 12.4 m up')).toBeTruthy();
   expect(screen.queryByText('10 steps, 12.4 m up')).toBeNull(); // only three
   expect(screen.getByText('All climbs')).toBeTruthy();
+});
+
+test('Season results row: hidden before the season ends, shown after', async () => {
+  await render(<YouScreen {...({ navigation } as any)} />);
+  await screen.findByText('You climb for AC');
+  expect(screen.queryByText('Season 3 results')).toBeNull();
+  await screen.unmount();
+  clearReadCache();
+  const before = apiMock.getMockImplementation()!;
+  apiMock.mockImplementation(async (m: string, path: string) =>
+    path === '/seasons/active'
+      ? { id: 3, starts_at: '', ends_at: '2026-11-20T00:00:00Z' }
+      : before(m, path),
+  );
+  await render(<YouScreen {...({ navigation } as any)} />);
+  await fireEvent.press(await screen.findByText('Season 3 results'));
+  expect(navigation.navigate).toHaveBeenCalledWith('SeasonResults', {
+    seasonId: 3,
+  });
 });
