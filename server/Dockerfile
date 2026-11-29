@@ -4,7 +4,7 @@
 ARG PYTHON_IMAGE=python:3.13-slim
 
 # Pinned uv binary; keep in step with setup-uv `version` in .github/workflows/server.yml.
-FROM ghcr.io/astral-sh/uv:0.13.5 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
 
 FROM ${PYTHON_IMAGE} AS builder
 COPY --from=uv /uv /usr/local/bin/uv
