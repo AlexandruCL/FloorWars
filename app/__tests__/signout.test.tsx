@@ -24,8 +24,15 @@ afterEach(() => {
 async function openConfirm(pending: number) {
   sensors.getPendingCount.mockResolvedValue(pending);
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  // Signed in with a chosen team; offline, so nothing reaches the real server.
+  await Keychain.setGenericPassword('tokens', '{"access":"a","refresh":"r"}', {
+    service: 'floorwars.auth',
+  });
+  await Keychain.setGenericPassword('team', '1', { service: 'floorwars.team' });
+  globalThis.fetch = jest.fn(async () => {
+    throw new TypeError('Network request failed');
+  });
   await render(<App />);
-  await fireEvent.press(await screen.findByText('Skip sign-in (dev)'));
   // Sign out lives on the You tab.
   await fireEvent.press(await screen.findByText('You'));
   await fireEvent.press(await screen.findByText('Sign out'));

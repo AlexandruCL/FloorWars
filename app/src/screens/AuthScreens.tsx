@@ -173,6 +173,11 @@ export function EmailScreen({
         value={terms}
         onChange={setTerms}
       />
+      <Button
+        title="Privacy notice"
+        variant="text"
+        onPress={() => navigation.navigate('Privacy')}
+      />
       <ErrorText message={invalid ?? error} />
       <Button title="Send code" onPress={submit} busy={busy} wide />
       {DEV_SKIP_SIGN_IN && onDevSkipSignIn && (

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, render, screen } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 import * as Keychain from 'react-native-keychain';
 import App from '../App';
@@ -23,10 +23,10 @@ test('signed-in users get the Main stack', async () => {
   expect(screen.queryByText('Send code')).toBeNull();
 });
 
-test('dev skip sign-in opens the Main stack', async () => {
+test('the sign-in screen has no skip button', async () => {
   await render(<App />);
-  await fireEvent.press(await screen.findByText('Skip sign-in (dev)'));
-  expect((await screen.findAllByText('Climb')).length).toBeGreaterThan(0);
+  expect(await screen.findByText('Send code')).toBeTruthy();
+  expect(screen.queryByText(/Skip sign-in/)).toBeNull();
 });
 
 test('stored tokens and a chosen team restore straight into Main', async () => {

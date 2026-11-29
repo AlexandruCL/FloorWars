@@ -21,6 +21,7 @@ import { clock, failureMessage, ReadState, useRead } from '../data/useRead';
 import { ACCESSIBLE_SUBTITLE } from '../landing/landingScan';
 import { ClimbStatus, climbDetail, statusWord } from '../history/ClimbStatus';
 import { fetchSegmentPage } from '../history/today';
+import { DeleteRow, ExportRow } from '../privacy/PrivacyRows';
 import { FloorSensors } from '../native/floorSensors';
 import type { MainStackParamList, TabParamList } from '../navigation/types';
 import {
@@ -197,6 +198,11 @@ export function YouScreen({ navigation }: Props) {
           title="How FloorWars works"
           onPress={() => navigation.navigate('Onboarding')}
         />
+        <Row
+          title="Privacy notice"
+          onPress={() => navigation.navigate('Privacy')}
+        />
+        <ExportRow />
       </RowGroup>
       <Text style={styles.section}>For testers</Text>
       <RowGroup>
@@ -207,6 +213,7 @@ export function YouScreen({ navigation }: Props) {
       </RowGroup>
       <RowGroup>
         <Row title="Sign out" danger onPress={confirmSignOut} />
+        <DeleteRow />
       </RowGroup>
     </Screen>
   );
