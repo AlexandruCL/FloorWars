@@ -88,10 +88,22 @@ export function setOnSessionEnded(fn: (() => void) | undefined): void {
   onSessionEnded = fn;
 }
 
+// Set when the server ended the session (refresh failed or answered 401), read once by the
+// sign-in screen. A sign-out the user chose leaves it false.
+let endedByServer = false;
+export function takeSessionEndedNotice(): boolean {
+  const v = endedByServer;
+  endedByServer = false;
+  return v;
+}
+
 // Clears the stored tokens and team flag (the device id stays) and tells the app.
 // Unsent segments, the active check-in and the realtime state belong to the leaving user, so they go too;
 // a native failure must not keep the user signed in.
-export async function endSession(): Promise<void> {
+export async function endSession(
+  options: { expired?: boolean } = {},
+): Promise<void> {
+  endedByServer = !!options.expired;
   // Detection stops first, and drops its open climb, so nothing is written after clearPending.
   for (const clear of [
     () => FloorSensors.clearActiveCheckin(),

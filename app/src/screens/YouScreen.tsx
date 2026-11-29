@@ -13,7 +13,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { revokeRefreshToken } from '../auth/logout';
 import { endSession } from '../auth/session';
 import { seasonText, useMe } from '../data/myTeam';
-import { clock, ReadState, useRead } from '../data/useRead';
+import { clock, failureMessage, ReadState, useRead } from '../data/useRead';
 import { ClimbStatus, climbDetail, statusWord } from '../history/ClimbStatus';
 import { fetchSegmentPage } from '../history/today';
 import { FloorSensors } from '../native/floorSensors';
@@ -136,6 +136,9 @@ export function YouScreen({ navigation }: Props) {
       )}
       <View>
         <Text style={[type.heading, styles.recentTitle]}>Recent climbs</Text>
+        {recent.failure && !recent.data && (
+          <Text style={styles.sub}>{failureMessage(recent.failure)}</Text>
+        )}
         {recent.data?.items.length === 0 && (
           <Body>
             No climbs yet. Check in at a building and take the stairs.

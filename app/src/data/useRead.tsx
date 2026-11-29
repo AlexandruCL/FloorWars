@@ -105,7 +105,21 @@ export const MESSAGES = {
   offline:
     "Can't reach the server. Check your connection, then pull down to retry.",
   error: 'Something went wrong loading this. Pull down to retry.',
+  // Shown on the sign-in screen after a refresh that failed or answered 401.
+  sessionEnded: 'Your session ended. Sign in again.',
 } as const;
+
+// One wording per failure; an expired token never gets here, the API client has already signed out.
+export function failureMessage(
+  failure: ReadFailure | null,
+  notFoundText?: string,
+): string {
+  return failure === 'offline'
+    ? MESSAGES.offline
+    : failure === 'notfound' && notFoundText
+    ? notFoundText
+    : MESSAGES.error;
+}
 
 // The loading, failure and stale-copy states shared by every read screen. Renders nothing when
 // there is data and no problem, so the caller shows its own content.
@@ -130,15 +144,9 @@ export function ReadState({
       </View>
     );
   }
-  const text =
-    read.failure === 'offline'
-      ? MESSAGES.offline
-      : read.failure === 'notfound' && notFoundText
-      ? notFoundText
-      : MESSAGES.error;
   return (
     <Text style={styles.failure} accessibilityLiveRegion="polite">
-      {text}
+      {failureMessage(read.failure, notFoundText)}
     </Text>
   );
 }

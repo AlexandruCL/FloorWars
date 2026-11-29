@@ -8,7 +8,13 @@ import {
   View,
 } from 'react-native';
 import { api } from '../api/client';
-import { clock, MESSAGES, ReadState, useRead } from '../data/useRead';
+import {
+  clock,
+  failureMessage,
+  failureOf,
+  ReadState,
+  useRead,
+} from '../data/useRead';
 import { ClimbStatus, climbDetail, statusWord } from '../history/ClimbStatus';
 import { reasonText } from '../history/reasons';
 import {
@@ -77,7 +83,7 @@ export function HistoryScreen() {
   const [more, setMore] = useState<{
     items: SegmentRecord[];
     cursor: string | null | undefined; // undefined: follow the first page
-    failed: boolean;
+    failed: ReturnType<typeof failureOf> | false;
     busy: boolean;
   }>({ items: [], cursor: undefined, failed: false, busy: false });
 
@@ -96,8 +102,8 @@ export function HistoryScreen() {
         failed: false,
         busy: false,
       }));
-    } catch {
-      setMore(m => ({ ...m, failed: true, busy: false }));
+    } catch (e) {
+      setMore(m => ({ ...m, failed: failureOf(e), busy: false }));
     }
   }, [cursor, more.busy, more.failed]);
 
@@ -156,7 +162,7 @@ export function HistoryScreen() {
         more.busy ? (
           <ActivityIndicator color={colors.chalk} />
         ) : more.failed ? (
-          <Text style={styles.reason}>{MESSAGES.error}</Text>
+          <Text style={styles.reason}>{failureMessage(more.failed)}</Text>
         ) : undefined
       }
     />

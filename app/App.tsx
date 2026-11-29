@@ -32,7 +32,8 @@ async function stageForSession(): Promise<Stage> {
     const season = await api('get', '/seasons/active');
     return season.id === chosen ? 'in' : 'needsTeam';
   } catch {
-    return 'in';
+    // An unreadable season keeps the user in, unless the call just ended the session (expired token).
+    return (await hasSession()) ? 'in' : 'out';
   }
 }
 

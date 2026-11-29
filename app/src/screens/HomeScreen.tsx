@@ -14,7 +14,7 @@ import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { api } from '../api/client';
 import { seasonText, useMe } from '../data/myTeam';
-import { clock, useRead } from '../data/useRead';
+import { clock, failureMessage, useRead } from '../data/useRead';
 import { localMidnight, todayFigures } from '../history/today';
 import {
   FLOOR_EQUIVALENT_LABEL,
@@ -126,9 +126,7 @@ function Today({ onPress }: { onPress: () => void }) {
   const f = today.data;
   if (!f) {
     return today.failure ? (
-      <Text style={styles.meta}>
-        {"Today's climbs can't be loaded right now."}
-      </Text>
+      <Text style={styles.meta}>{failureMessage(today.failure)}</Text>
     ) : null;
   }
   const floors = floorEquivalent(f.steps);
@@ -200,9 +198,7 @@ function YourBuilding({
       {data ? (
         <Body>{fightLine(teams, owner, mine)}</Body>
       ) : standings.failure ? (
-        <Text style={styles.meta}>
-          {"Standings can't be loaded right now. Pull down to try again."}
-        </Text>
+        <Text style={styles.meta}>{failureMessage(standings.failure)}</Text>
       ) : null}
       {teams.length > 0 && (
         <View>
