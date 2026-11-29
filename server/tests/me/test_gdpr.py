@@ -166,7 +166,13 @@ def test_export_shape_and_only_the_callers_rows(game: Game) -> None:
         "fraud_flags": scalar(
             client, "SELECT count(*) FROM fraud_flag WHERE user_id = :u", u=victim.user_id
         ),
+        "sessions": 1,
+        "receipts": scalar(
+            client, "SELECT count(*) FROM segment_receipt WHERE user_id = :u", u=victim.user_id
+        ),
     }
+    assert counts["receipts"] >= 2
+    assert set(body["sessions"][0]) >= {"id", "family_id", "created_at", "expires_at", "revoked_at"}
     assert set(body["checkins"][0]) >= {"building_id", "method", "valid_from", "valid_to"}
     assert {s["status"] for s in body["segments"]} == {"verified", "rejected"}
     dump = json.dumps(body)
@@ -197,6 +203,17 @@ def test_delete_removes_every_row_and_rebalances_the_game(game: Game) -> None:
     client, world, victim, vk = game.world.client, game.world, game.victim, game.vk
     assert _owner(game) == "AC"
     latest = scalar(client, "SELECT max(id) FROM game_event")
+    email = scalar(client, 'SELECT email FROM "user" WHERE id = :u', u=victim.user_id)
+    with _db(client) as db:
+        for address in (email, "someone.else@student.upt.ro"):
+            db.execute(
+                text(
+                    "INSERT INTO otp_challenge (email, code_hash, salt, expires_at) "
+                    "VALUES (:e, :h, :h, now() + interval '10 minutes')"
+                ),
+                {"e": address, "h": b"0"},
+            )
+        db.commit()
     rival_flags = scalar(
         client, "SELECT count(*) FROM fraud_flag WHERE user_id <> :u", u=victim.user_id
     )
@@ -240,6 +257,10 @@ def test_delete_removes_every_row_and_rebalances_the_game(game: Game) -> None:
     assert "climb_segment" in left and "landing_scan" in left
     assert set(left.values()) == {0}, left
     assert scalar(client, 'SELECT count(*) FROM "user" WHERE id = :u', u=victim.user_id) == 0
+    # The sign-in codes of the e-mail go too (no foreign key); another e-mail's stay.
+    assert scalar(client, "SELECT array_agg(email::text) FROM otp_challenge") == [
+        "someone.else@student.upt.ro"
+    ]
     assert scalar(client, "SELECT count(*) FROM fraud_flag") == rival_flags  # the rival's stay
 
     # team_building_score equals a fresh sum of what is left; the building flipped to ETC.

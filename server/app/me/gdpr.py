@@ -1,20 +1,19 @@
 """GDPR access and erasure: ``GET /v1/me/export`` and ``DELETE /v1/me`` (plan 8, Q6, Q6b, Q15).
 
-Export: the caller's rows of every user-owned table, as ``MyDataExport``. Token hashes and
-sign-in code hashes are never read (``refresh_token`` and ``otp_challenge`` are not exported).
+Export: the caller's rows of every user-owned table, as ``MyDataExport``. Token hashes are left
+out (``EXCLUDED``); ``otp_challenge`` (sign-in code hashes) is never read.
 
 Delete, in one transaction: lock the user, subtract the user's points and steps from
 ``team_building_score`` (score rows in the claim path's sorted order), delete the user (the
-``ON DELETE CASCADE`` keys remove the owned rows), then recompute the owner of every building the
+``ON DELETE CASCADE`` keys remove the owned rows) and the sign-in codes of the user's e-mail
+(``otp_challenge`` has no foreign key), then recompute the owner of every building the
 user scored in (``claim.recompute_owner``, after the delete, so the user's points no longer count).
 After the commit, best effort: publish the flips, drop the user from the boards
 (``leaderboards.remove_user``) and close the user's sockets in every process
 (``hub.CLOSE_CHANNEL``).
 
-TODO(W5-4, Blocked on Ionut): seasons already closed (``season.closed_at``, ``0009_w5_jobs``) are
-treated like open ones; the recommendation is to skip their score and owner changes.
-TODO(W5-4, Blocked on Ionut): ``otp_challenge`` rows of the user's e-mail survive the delete
-(no foreign key); the recommendation is to delete them by e-mail in the same transaction.
+TODO(W5-4, decided 2026-11-29): skip seasons with ``season.closed_at`` set (``0009_w5_jobs``,
+after the merge of ``feat/w5-jobs``); until then every season is treated as open.
 """
 
 import logging
@@ -36,6 +35,7 @@ from app.db.models import (
     Device,
     FraudFlag,
     LandingScan,
+    OtpChallenge,
     RefreshToken,
     SegmentReceipt,
     TeamBuildingScore,
@@ -60,16 +60,14 @@ SECTIONS: dict[str, type[Base]] = {
     "checkins": Checkin,
     "segments": ClimbSegment,
     "landing_scans": LandingScan,
-    "fraud_flags": FraudFlag,
+    "fraud_flags": FraudFlag,  # resolution_note (0008_w5_admin) comes with the column
+    "sessions": RefreshToken,
+    "receipts": SegmentReceipt,
 }
-# TODO(W5-4): fraud_flags gain resolution_note (0008_w5_admin) by themselves: _row writes every
-# stored column.
+# Never exported: the caller's own id on every row, and secrets.
+EXCLUDED = frozenset({"user_id", "token_hash"})
 # Every table with ``ForeignKey("user.id", ondelete="CASCADE")``: counted for the delete log line.
-CASCADED: tuple[type[Base], ...] = (
-    *SECTIONS.values(),
-    RefreshToken,
-    SegmentReceipt,
-)
+CASCADED: tuple[type[Base], ...] = tuple(SECTIONS.values())
 
 # What the user added to each team's season totals: verified segments add points and steps,
 # landing scans points only (as ``segments.service._add_scores`` and ``landing.service.scan``).
@@ -113,10 +111,10 @@ def _value(value: Any) -> Any:
 
 
 def _row(model: type[Base], row: Base) -> dict[str, Any]:
-    """Stored columns of ``row`` but ``user_id``; a range becomes ``valid_from``/``valid_to``."""
+    """Stored columns of ``row`` but ``EXCLUDED``; a range becomes ``valid_from``/``valid_to``."""
     out: dict[str, Any] = {}
     for column in model.__table__.columns:
-        if column.key == "user_id":
+        if column.key in EXCLUDED:
             continue
         value = getattr(row, column.key)
         if isinstance(value, Range):
@@ -151,6 +149,7 @@ def delete_user(
     """Delete the user and take their points out of the game (module docstring). Commits."""
     if not lock_user(db, user_id):
         raise unauthorized("Invalid or expired access token.")  # deleted meanwhile
+    email = db.scalars(select(User.email).where(User.id == user_id)).one()
     scores = db.execute(_USER_SCORES, {"u": user_id}).all()
     for s in scores:  # sorted: the same lock order as the claim path's ``_add_scores``
         db.execute(
@@ -172,6 +171,8 @@ def delete_user(
         for m in CASCADED
     }
     db.execute(delete(User).where(User.id == user_id))
+    otp = db.execute(delete(OtpChallenge).where(OtpChallenge.email == email))
+    counts["otp_challenge"] = otp.rowcount  # type: ignore[attr-defined]
     flips: list[Flip] = []
     for season_id, building_id in sorted({(s.season_id, s.building_id) for s in scores}):
         flip = claim.recompute_owner(db, season_id, building_id, now)

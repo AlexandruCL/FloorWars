@@ -149,7 +149,10 @@ def export_my_data(user: CurrentUser, db: DbSession, limiter: Limiter) -> dict[s
     "/me",
     status_code=204,
     response_class=Response,
-    responses={401: problem_doc("Missing or invalid access token.")},
+    responses={
+        401: problem_doc("Missing or invalid access token."),
+        503: problem_doc("The user's lock could not be taken in time; retry after Retry-After."),
+    },
     operation_id="deleteMe",
 )
 def delete_me(request: Request, user: CurrentUser, db: DbSession) -> Response:
