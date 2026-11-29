@@ -28,6 +28,10 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM ${PYTHON_IMAGE} AS runtime
 RUN groupadd --system --gid 10001 app \
     && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
+# Trivy gate (plan 7.6): take the Debian security fixes that are newer than the base image, and
+# drop pip. pip (and the msgpack, urllib3 and setuptools code vendored inside it) is the only
+# thing in the system site-packages; the app runs from /app/.venv and never installs at runtime.
+RUN apt-get update     && apt-get -y upgrade     && rm -rf /var/lib/apt/lists/*     && rm -rf /usr/local/lib/python3.13/site-packages/pip* /usr/local/bin/pip /usr/local/bin/pip3*
 WORKDIR /app
 # Root-owned and not writable by the app user; nothing at runtime writes to the filesystem.
 COPY --from=builder /app /app
