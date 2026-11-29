@@ -15,10 +15,10 @@ import org.robolectric.annotation.Config
 class ClassifierThresholdsStoreTest {
     private val context = RuntimeEnvironment.getApplication()
     private val body = """{"version":"rules-1","thresholds":{"stairs_steps_per_m_min":3,""" +
-        """"stairs_window_max_s":240.5,"elevator_vert_speed_min_mps":"fast","new_rule":1}}"""
+        """"stairs_window_max_s":190.5,"elevator_vert_speed_min_mps":"fast","new_rule":1}}"""
     private val tuned = ClassifierThresholds.DEFAULT.copy(
         minStepsPerMetre = 3.0,
-        maxStairsWindowS = 240.5
+        maxStairsWindowS = 190.5
     )
 
     @After

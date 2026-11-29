@@ -43,7 +43,7 @@ class ClassifierThresholdsTest {
             "stairs_steps_per_m_max" to 12 to d.copy(maxStepsPerMetre = 12.0),
             "elevator_steps_per_m_max" to 0.5 to d.copy(maxElevatorStepsPerM = 0.5),
             "stairs_window_min_s" to 4 to d.copy(minStairsWindowS = 4.0),
-            "stairs_window_max_s" to 240.0 to d.copy(maxStairsWindowS = 240.0),
+            "stairs_window_max_s" to 190.0 to d.copy(maxStairsWindowS = 190.0),
             "min_ascent_m" to 1.5 to d.copy(minAscentM = 1.5),
             "max_ascent_m" to 200L to d.copy(maxAscentM = 200.0)
         )
@@ -87,7 +87,7 @@ class ClassifierThresholdsTest {
             "stairs_steps_per_m_max" to 20.01,
             "elevator_steps_per_m_max" to 20.01,
             "stairs_window_min_s" to 0.99,
-            "stairs_window_max_s" to 600.01,
+            "stairs_window_max_s" to 200.01,
             "min_ascent_m" to 0.49,
             "max_ascent_m" to 500.01
         )
@@ -100,7 +100,7 @@ class ClassifierThresholdsTest {
             override("elevator_vert_speed_min_mps" to 5)
         )
         assertEquals(d.copy(minStepsPerMetre = 0.0), override("stairs_steps_per_m_min" to 0))
-        assertEquals(d.copy(maxStairsWindowS = 600.0), override("stairs_window_max_s" to 600))
+        assertEquals(d.copy(maxStairsWindowS = 200.0), override("stairs_window_max_s" to 200))
         assertEquals(d.copy(minAscentM = 0.5), override("min_ascent_m" to 0.5))
     }
 

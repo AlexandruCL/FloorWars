@@ -94,14 +94,16 @@ data class ClassifierThresholds(
     }
 }
 
-// Inclusive bounds for a /config override (Cristea's decision, 2026-11-26).
+// Inclusive bounds for a /config override (Cristea's decisions, 2026-11-26 and 2026-11-29).
 object OverrideBounds {
     const val MIN_SPEED_MPS = 0.0
     const val MAX_SPEED_MPS = 5.0
     const val MIN_STEPS_PER_M = 0.0
     const val MAX_STEPS_PER_M = 20.0
     const val MIN_WINDOW_S = 1.0
-    const val MAX_WINDOW_S = 600.0
+
+    // Below the live segmenter's 240 s window (LiveSegmenterParams.WINDOW_S), 2026-11-29.
+    const val MAX_WINDOW_S = 200.0
     const val MIN_ASCENT_M = 0.5
     const val MAX_ASCENT_M = 500.0
 }

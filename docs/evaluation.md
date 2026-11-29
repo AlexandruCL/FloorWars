@@ -94,7 +94,7 @@ Threshold changes: no change. No trace is misclassified, so no threshold has a t
 
 Pass 2 ran on the same files as pass 1 by Cristea's decision (2026-11-26): the 21 real traces in `traces/` and the 24 synthetic fixtures, no new recordings. Run on branch `feat/w5-tuning` (base `87c7040`, contract 0.11.0-draft), after the thresholds moved into `ClassifierThresholds` and before any default change.
 
-What changed in the code: every constant of `Classifier.kt` and the old `ScoringThresholds` now lives in one `data class ClassifierThresholds` (`app/android/app/src/main/java/com/floorwars/floorsensors/classifier/ClassifierThresholds.kt`), with defaults equal to the earlier values. `GET /config` can override them at runtime: the app fetches it at start and in the 15-minute sync job, and the service keeps the last body in SharedPreferences. A field that is missing, not a number or outside its bounds keeps the default, and a min above its max keeps both defaults. `CLASSIFIER_VERSION` stays `rules-1`.
+What changed in the code: every constant of `Classifier.kt` and the old `ScoringThresholds` now lives in one `data class ClassifierThresholds` (`app/android/app/src/main/java/com/floorwars/floorsensors/classifier/ClassifierThresholds.kt`), with defaults equal to the earlier values. `GET /config` can override them at runtime: the app fetches it at start and in the 15-minute sync job, and the service keeps the last body in SharedPreferences. A field that is missing, not a number or outside its bounds keeps the default, and a min above its max keeps both defaults. The bounds, all inclusive (`OverrideBounds`): speeds 0 to 5 m/s, steps per metre 0 to 20, windows 1 to 200 s, ascent 0.5 to 500 m. `CLASSIFIER_VERSION` stays `rules-1`.
 
 The replay ran twice: with the defaults, and with a `/config` body whose values equal the defaults (`TraceReplayTest.aConfigEqualToTheDefaultsGivesIdenticalResults`, which asserts that every trace gets the same verdicts and segments). Both runs gave the same matrices.
 
@@ -133,6 +133,12 @@ OTHER           1.00 (16/16)    1.00 (16/16)
 ```
 
 Threshold changes: none. No trace is misclassified, so no default moves; the numbers match pass 1. `MIN_STAIRS_PRECISION` stays 0.9 and `realTraces` passes. The thin-set caveat from pass 1 still holds. New values reach phones through the server's `config` table and `GET /v1/config` (plan 9.3), which is proven on the real server in W5-9.
+
+Notes for Ionut (`/config` review):
+
+- `stairs_window_max_s` is capped at 200 s. The phone's live segmenter sees 240 s of data at a time, so a longer stairs window could never match on a phone; the app keeps its default for any value above 200.
+- `min_ascent_m` and `max_ascent_m` change how the phone classifies, but uploads still have to fit the contract's segment bounds (2 to 120 m ascent). A value below 2 or above 120 changes no upload.
+- The app reads only `thresholds` and ignores `version`. Segments keep `classifier_version: rules-1` whatever the config holds.
 
 ## Baseline
 
