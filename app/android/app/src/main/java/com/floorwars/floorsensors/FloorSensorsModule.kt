@@ -173,6 +173,12 @@ class FloorSensorsModule(reactContext: ReactApplicationContext) :
         }
     }
 
+    // The GET /config body. Stored for the next service start and applied to a running detector.
+    override fun setClassifierThresholds(json: String) {
+        ClassifierThresholdsStore.save(reactApplicationContext, json)
+        FloorSensorsService.lastDetector?.thresholds = ClassifierThresholdsStore.parse(json)
+    }
+
     override fun getActiveCheckin(promise: Promise) {
         val c = ActiveCheckinStore.load(reactApplicationContext)
         promise.resolve(

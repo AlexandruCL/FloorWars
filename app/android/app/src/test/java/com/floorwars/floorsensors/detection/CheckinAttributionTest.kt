@@ -126,7 +126,8 @@ class CheckinAttributionTest {
         assertEquals(expected.durationS, row.durationS, 0.0)
         assertEquals(expected.steps, row.steps)
         assertTrue(
-            EXPIRY_GRACE_S >= ClassifierThresholds.MAX_STAIRS_WINDOW_S + LiveSegmenterParams.CLOSE_S
+            EXPIRY_GRACE_S >=
+                ClassifierThresholds.DEFAULT.maxStairsWindowS + LiveSegmenterParams.CLOSE_S
         )
     }
 }

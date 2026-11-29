@@ -6,7 +6,8 @@ import com.floorwars.floorsensors.segmenter.LiveSegmenterParams
 // Detection keeps running this long after valid_until: a STAIRS climb that starts just before
 // expiry lasts at most MAX_STAIRS_WINDOW_S and needs CLOSE_S more data to close. It still counts
 // for that check-in (plan section 2); a climb starting after valid_until counts for none.
-const val EXPIRY_GRACE_S = ClassifierThresholds.MAX_STAIRS_WINDOW_S + LiveSegmenterParams.CLOSE_S
+// shortcut: uses the default window, not a /config override; follow the override if it ever grows.
+val EXPIRY_GRACE_S = ClassifierThresholds.DEFAULT.maxStairsWindowS + LiveSegmenterParams.CLOSE_S
 
 fun detectionEndMs(validUntilMs: Long) = validUntilMs + (EXPIRY_GRACE_S * 1000).toLong()
 
