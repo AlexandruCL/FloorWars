@@ -27,6 +27,7 @@ class SeasonOut(BaseModel):
     id: int
     starts_at: datetime
     ends_at: datetime
+    paused: bool
 
 
 class JoinRequest(BaseModel):
@@ -58,7 +59,7 @@ def get_active_season(db: DbSession) -> SeasonOut:
     rng = season.active_during
     if rng.lower is None or rng.upper is None:
         raise RuntimeError("season range must be bounded")
-    return SeasonOut(id=season.id, starts_at=rng.lower, ends_at=rng.upper)
+    return SeasonOut(id=season.id, starts_at=rng.lower, ends_at=rng.upper, paused=season.paused)
 
 
 @router.post(
