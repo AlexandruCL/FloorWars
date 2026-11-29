@@ -7,7 +7,7 @@ until the service commits or rolls back, which serialises the check-ins of one u
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Select, cast, exists, func, select, update
+from sqlalchemy import Select, cast, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import Range
 from sqlalchemy.orm import Session
 
@@ -42,6 +42,28 @@ def end_active_checkin(db: Session, user_id: uuid.UUID, now: datetime) -> int:
         .values(valid_during=func.tstzrange(func.lower(Checkin.valid_during), now, "[)"))
     )
     return int(getattr(result, "rowcount", 0) or 0)
+
+
+def last_switch(db: Session, user_id: uuid.UUID) -> tuple[int, datetime] | None:
+    """The user's latest building and the time they switched to it: the earliest ``valid_from`` of
+    their check-ins there after their last check-in in any other building. None without check-ins.
+    """
+    start = func.lower(Checkin.valid_during)
+    mine = Checkin.user_id == user_id
+    building_id = db.scalars(
+        select(Checkin.building_id).where(mine).order_by(start.desc()).limit(1)
+    ).first()
+    if building_id is None:
+        return None
+    left = select(func.max(start)).where(mine, Checkin.building_id != building_id).scalar_subquery()
+    switched_at: datetime = db.execute(
+        select(func.min(start)).where(
+            mine,
+            Checkin.building_id == building_id,
+            or_(left.is_(None), start > left),
+        )
+    ).scalar_one()
+    return building_id, switched_at
 
 
 def add_checkin(

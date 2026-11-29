@@ -22,10 +22,12 @@ import { SensorLoggerScreen } from '../screens/SensorLoggerScreen';
 import { BuildingScreen } from '../screens/BuildingScreen';
 import { BuildingsScreen } from '../screens/BuildingsScreen';
 import { RanksScreen } from '../screens/RanksScreen';
+import { SeasonResultsScreen } from '../screens/SeasonResultsScreen';
 import { YouScreen } from '../screens/YouScreen';
 import { useMe } from '../data/myTeam';
 import { PRIVACY_TITLE } from '../privacy/notice';
 import { FlipBanner } from '../realtime/FlipBanner';
+import { SeasonStateListener } from '../season/paused';
 import { AccentContext, colors, fonts } from '../ui/parts';
 import { teamTone } from '../ui/tone';
 import { Pictogram, type PictogramName } from '../ui/Pictogram';
@@ -241,12 +243,20 @@ function MainNavigator() {
           options={{ title: PRIVACY_TITLE }}
         />
         <MainStack.Screen
+          name="SeasonResults"
+          component={SeasonResultsScreen}
+          options={({ route }) => ({
+            title: `Season ${route.params.seasonId} results`,
+          })}
+        />
+        <MainStack.Screen
           name="History"
           component={HistoryScreen}
           options={{ title: 'Climbs' }}
         />
       </MainStack.Navigator>
       <FlipBanner />
+      <SeasonStateListener />
     </AccentContext.Provider>
   );
 }

@@ -6,10 +6,10 @@ import {
 } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 import { api } from '../src/api/client';
-import { clearReadCache, MESSAGES } from '../src/data/useRead';
+import { clearReadCache, clock, MESSAGES } from '../src/data/useRead';
 import { FloorSensors } from '../src/native/floorSensors';
 import { HomeScreen } from '../src/screens/HomeScreen';
-import { minutesLeftMs, showBatteryHint } from '../src/screens/homeStatus';
+import { hoursLeftMs, showBatteryHint } from '../src/screens/homeStatus';
 import * as worker from '../src/sync/syncWorker';
 
 jest.mock('../src/api/client', () => ({
@@ -40,7 +40,8 @@ const checkin = (over = {}) => ({
   checkin_id: 'c',
   building_id: 1,
   building_name: null,
-  valid_until_ms: NOW + 89 * 60000 - 1000,
+  valid_until_ms: NOW + 21 * 3600000 - 1000,
+  switch_locked_until_ms: NOW - 1,
   ...over,
 });
 
@@ -94,10 +95,10 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-test('minutes left round up and never go below zero', () => {
-  expect(minutesLeftMs(checkin(), NOW)).toBe(89);
-  expect(minutesLeftMs(checkin({ valid_until_ms: NOW + 1 }), NOW)).toBe(1);
-  expect(minutesLeftMs(checkin({ valid_until_ms: NOW - 5000 }), NOW)).toBe(0);
+test('hours left round up and never go below zero', () => {
+  expect(hoursLeftMs(checkin(), NOW)).toBe(21);
+  expect(hoursLeftMs(checkin({ valid_until_ms: NOW + 1 }), NOW)).toBe(1);
+  expect(hoursLeftMs(checkin({ valid_until_ms: NOW - 5000 }), NOW)).toBe(0);
 });
 
 test('battery hint rule: Android and not exempt only', () => {
@@ -119,13 +120,27 @@ test('checked in: your team, the building, the fight and the top teams', async (
   ).toBeTruthy();
   expect(screen.getByLabelText('AC: 412 points, 60 percent')).toBeTruthy();
   expect(screen.getByLabelText('ETC: 280 points, 40 percent')).toBeTruthy();
-  expect(screen.getByText('89 min left')).toBeTruthy();
+  expect(screen.getByText('Checked in, 21 h left')).toBeTruthy();
   await fireEvent.press(screen.getByText('All standings'));
   expect(navigation.navigate).toHaveBeenCalledWith('Building', {
     buildingId: 1,
   });
   await fireEvent.press(screen.getByText('Switch building'));
-  expect(navigation.navigate).toHaveBeenCalledWith('Buildings');
+  expect(await screen.findByText('Pick a building')).toBeTruthy();
+});
+
+test('while switching is locked the line says when, from the stored lock, without a request', async () => {
+  const unlock = NOW + 2 * 3600000;
+  native.getActiveCheckin.mockResolvedValue(
+    checkin({ switch_locked_until_ms: unlock }),
+  );
+  await show();
+  expect(
+    await screen.findByText(`You can switch at ${clock(unlock)} today`),
+  ).toBeTruthy();
+  expect(screen.getByText('Checked in, 21 h left')).toBeTruthy();
+  expect(screen.queryByText('Switch building')).toBeNull();
+  expect(apiMock.mock.calls.some(c => c[1] === '/checkins')).toBe(false);
 });
 
 test('the building name falls back to the check-in, then to its number', async () => {
@@ -146,9 +161,16 @@ test('not checked in: pick a building, or scan the entrance code', async () => {
   native.getActiveCheckin.mockResolvedValue(null);
   await show();
   expect(await screen.findByText('Pick a building to climb for')).toBeTruthy();
-  expect(screen.getByText(/for 90 minutes/)).toBeTruthy();
+  expect(
+    screen.getByText(
+      'Your climbs count for the building you check in to, for 24 hours.',
+    ),
+  ).toBeTruthy();
   await fireEvent.press(screen.getByText('Pick a building'));
-  expect(navigation.navigate).toHaveBeenCalledWith('Buildings');
+  // The pick sheet opens over Climb, titled like the button.
+  expect(await screen.findAllByText('Pick a building')).toHaveLength(2);
+  expect(navigation.navigate).not.toHaveBeenCalledWith('Buildings');
+  await fireEvent.press(screen.getByLabelText('Close'));
   await fireEvent.press(screen.getByText('Scan entrance code'));
   expect(navigation.navigate).toHaveBeenCalledWith('Checkin');
 });

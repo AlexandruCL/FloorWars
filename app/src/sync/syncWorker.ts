@@ -201,6 +201,15 @@ async function run(): Promise<SyncState> {
   }
 }
 
+// GET /config at app start and in the 15-minute job. The native side checks every field; on a
+// failure the stored thresholds stay and nothing is shown.
+export async function refreshClassifierConfig(): Promise<void> {
+  try {
+    const config = await api('get', '/config');
+    FloorSensors.setClassifierThresholds(JSON.stringify(config));
+  } catch {}
+}
+
 // One sync at a time: a trigger while one runs gets the running one.
 export function syncNow(): Promise<SyncState> {
   if (inFlight) {

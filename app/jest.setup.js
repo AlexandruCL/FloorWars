@@ -68,6 +68,7 @@ jest.mock('./src/native/NativeFloorSensors', () => ({
     deliverPolledEvents: jest.fn(),
     getLastEventId: jest.fn(() => Promise.resolve(0)),
     clearRealtime: jest.fn(),
+    setClassifierThresholds: jest.fn(),
     onGameEvent: jest.fn(() => ({ remove: jest.fn() })),
     onRealtimeState: jest.fn(() => ({ remove: jest.fn() })),
   },
@@ -85,11 +86,6 @@ jest.mock('react-native-vision-camera', () => ({
 jest.mock('react-native-vision-camera-barcode-scanner', () => ({
   useBarcodeScannerOutput: jest.fn(() => ({})),
 }));
-jest.mock('@react-native-community/geolocation', () => ({
-  __esModule: true,
-  default: { getCurrentPosition: jest.fn() },
-}));
-
 // Reanimated needs the native worklets runtime; tests only check what is animated, and to what.
 jest.mock('react-native-reanimated', () => {
   const { View } = require('react-native');
@@ -104,3 +100,8 @@ jest.mock('react-native-reanimated', () => {
     LinearTransition: { duration: () => ({ easing: () => ({}) }) },
   };
 });
+
+jest.mock('react-native-view-shot', () => ({
+  captureRef: jest.fn(() => Promise.resolve('/data/cache/card.png')),
+  releaseCapture: jest.fn(),
+}));

@@ -52,9 +52,8 @@ DEVICE_SHARED_WINDOW: Final = timedelta(days=1)  # a second user on the device i
 IDENTICAL_WINDOW: Final = timedelta(days=7)  # either side of started_at
 IDENTICAL_ASCENT_M: Final = 0.01  # differences below these count as identical
 IDENTICAL_DURATION_S: Final = 0.1
-MAX_WALK_SPEED_MPS: Final = 2.0  # between two buildings: faster is impossible_sequence
 
-FlagRule = Literal["device_burst", "device_shared", "identical_segment", "impossible_sequence"]
+FlagRule = Literal["device_burst", "device_shared", "identical_segment"]
 
 RejectReason = Literal[
     "pressure_steps_mismatch",

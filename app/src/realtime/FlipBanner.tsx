@@ -14,6 +14,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api/client';
 import { useMe } from '../data/myTeam';
 import { useRead } from '../data/useRead';
+import { FlipCard } from '../share/cards';
+import { ShareButton, useShareCard } from '../share/useShareCard';
 import { colors, TeamTag, type } from '../ui/parts';
 import { useGameEvents } from './useGameEvents';
 
@@ -25,6 +27,7 @@ type Flip = {
   to: string;
   from: string | null;
   key: number;
+  at: number; // when the building flipped, from the event
 };
 
 // "ETC took Faculty of …" when a building flips while the app is open (DESIGN.md section 8).
@@ -45,6 +48,7 @@ export function FlipBanner() {
         to: e.to_team,
         from: e.from_team,
         key: Date.now(),
+        at: Date.parse(e.at) || Date.now(),
       });
     }
   });
@@ -57,6 +61,24 @@ export function FlipBanner() {
       useNativeDriver: true,
     }).start(({ finished }) => finished && setFlip(null));
 
+  const name = flip
+    ? buildings.data?.find(b => b.id === flip.buildingId)?.name ??
+      `Building ${flip.buildingId}`
+    : '';
+  const color =
+    teams.data?.find(t => t.code === flip?.to)?.color_hex ?? colors.chalkFaint;
+  // The card needs the team colours; no Share button before they load.
+  const share = useShareCard(
+    flip && teams.data ? (
+      <FlipCard
+        buildingId={flip.buildingId}
+        name={name}
+        to={{ code: flip.to, color_hex: color }}
+        at={flip.at}
+      />
+    ) : null,
+  );
+
   useEffect(() => {
     if (!flip) {
       return;
@@ -68,10 +90,18 @@ export function FlipBanner() {
       easing: OUT,
       useNativeDriver: true,
     }).start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flip?.key]);
+
+  // The banner stays while its card is being captured.
+  useEffect(() => {
+    if (!flip || share.busy) {
+      return;
+    }
     const timer = setTimeout(hide, SHOW_MS);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [flip?.key]);
+  }, [flip?.key, share.busy]);
 
   // A fast upward flick dismisses it.
   const pan = useRef(
@@ -88,11 +118,6 @@ export function FlipBanner() {
   if (!flip) {
     return null;
   }
-  const name =
-    buildings.data?.find(b => b.id === flip.buildingId)?.name ??
-    `Building ${flip.buildingId}`;
-  const color =
-    teams.data?.find(t => t.code === flip.to)?.color_hex ?? colors.chalkFaint;
   const lost = !!mine && flip.from === mine && flip.to !== mine;
   const motion = reduce
     ? { opacity: shown }
@@ -112,38 +137,43 @@ export function FlipBanner() {
       style={[styles.wrap, { top: top + 8 }, motion]}
       {...pan.panHandlers}
     >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLiveRegion="polite"
-        onPress={() => {
-          hide();
-          navigation.navigate('Main', {
-            screen: 'Building',
-            params: { buildingId: flip.buildingId },
-          });
-        }}
-        style={styles.banner}
-      >
-        <TeamTag code={flip.to} color={color} size="medium" />
-        <View style={styles.text}>
-          <Text style={type.label}>{`${flip.to} took ${name}`}</Text>
-          {lost && (
-            <Text style={styles.sub}>
-              Your team lost it. Tap to see the standings.
-            </Text>
-          )}
-        </View>
-      </Pressable>
+      <View style={styles.banner}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLiveRegion="polite"
+          onPress={() => {
+            hide();
+            navigation.navigate('Main', {
+              screen: 'Building',
+              params: { buildingId: flip.buildingId },
+            });
+          }}
+          style={styles.open}
+        >
+          <TeamTag code={flip.to} color={color} size="medium" />
+          <View style={styles.text}>
+            <Text style={type.label}>{`${flip.to} took ${name}`}</Text>
+            {lost && (
+              <Text style={styles.sub}>
+                Your team lost it. Tap to see the standings.
+              </Text>
+            )}
+          </View>
+        </Pressable>
+        <ShareButton card={share} title="Share" />
+      </View>
+      {share.host}
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: 12, right: 12 },
+  open: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 4,
     padding: 12,
     borderRadius: 12,
     backgroundColor: colors.raised,

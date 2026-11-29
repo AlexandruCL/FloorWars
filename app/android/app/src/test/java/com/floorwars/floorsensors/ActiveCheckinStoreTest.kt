@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class ActiveCheckinStoreTest {
     private val context = RuntimeEnvironment.getApplication()
-    private val checkin = ActiveCheckin("c1", 7, "Facultatea de Automatica", 2_000_000L)
+    private val checkin = ActiveCheckin("c1", 7, "Facultatea de Automatica", 2_000_000L, 1_500_000L)
 
     @After
     fun clear() = ActiveCheckinStore.clear(context)

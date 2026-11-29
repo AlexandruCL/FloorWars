@@ -7,13 +7,17 @@ import { api } from '../api/client';
 import { useMe } from '../data/myTeam';
 import { clock, pullToRefresh, ReadState, useRead } from '../data/useRead';
 import { useActiveCheckin } from '../checkin/active';
+import { PickCheckin } from '../checkin/PickCheckin';
 import type { MainStackParamList } from '../navigation/types';
 import { useGameEvents } from '../realtime/useGameEvents';
 import { BuildingDrawing, type Replay } from '../standings/BuildingDrawing';
 import { standingsOrder } from '../standings/facade';
 import { fightLine } from '../standings/fight';
+import { FlipCard, StandingsCard } from '../share/cards';
+import { ShareButton, useShareCard } from '../share/useShareCard';
+import { PausedNotice } from '../season/paused';
 import { Body, Button, colors, Screen, TeamTag, type } from '../ui/parts';
-import { minutesLeftMs } from './homeStatus';
+import { hoursLeftMs, switchLine } from './homeStatus';
 
 type Props = NativeStackScreenProps<MainStackParamList, 'Building'>;
 
@@ -49,6 +53,9 @@ export function BuildingScreen({ route, navigation }: Props) {
   const here = useActiveCheckin(navigation);
   const { width } = useWindowDimensions();
   const { bottom } = useSafeAreaInsets();
+  const [confirming, setConfirming] = useState(false);
+  const now = Date.now();
+  const locked = here?.building_id === id ? null : switchLine(here, now);
 
   const data = standings.data;
   const owner = data?.owner?.code ?? null;
@@ -77,12 +84,24 @@ export function BuildingScreen({ route, navigation }: Props) {
       });
     }
   }, [data]);
+  const ownerTeam = teams.find(t => t.code === owner);
+  const standingsShare = useShareCard(
+    data ? (
+      <StandingsCard buildingId={id} name={name} teams={teams} owner={owner} />
+    ) : null,
+  );
+  const flipShare = useShareCard(
+    replay && ownerTeam ? (
+      <FlipCard buildingId={id} name={name} to={ownerTeam} at={replay.key} />
+    ) : null,
+  );
   const total = teams.reduce((s, t) => s + t.points, 0);
   const leader = teams[0]?.points ?? 0;
 
   return (
     <View style={styles.fill}>
       <Screen refreshControl={pullToRefresh(standings)}>
+        <PausedNotice />
         <BuildingDrawing
           buildingId={id}
           teams={teams}
@@ -92,6 +111,8 @@ export function BuildingScreen({ route, navigation }: Props) {
           height={240}
           replay={replay}
         />
+        <ShareButton card={flipShare} title="Share this flip" />
+        {flipShare.notice}
         <View style={styles.titleBlock}>
           <Text style={type.title} accessibilityRole="header">
             {name}
@@ -187,24 +208,39 @@ export function BuildingScreen({ route, navigation }: Props) {
             most points owns the building.
           </Text>
         )}
+        <ShareButton card={standingsShare} title="Share standings" />
+        {standingsShare.notice}
       </Screen>
+      {standingsShare.host}
+      {flipShare.host}
       {/* Sticky action bar: the one primary action on this screen. */}
       <View style={[styles.bar, { paddingBottom: 16 + bottom }]}>
         {here?.building_id === id ? (
           <Text style={[type.label, styles.center]}>
-            {`You're climbing here, ${minutesLeftMs(
-              here,
-              Date.now(),
-            )} min left`}
+            {`You're climbing here, ${hoursLeftMs(here, now)} h left`}
           </Text>
         ) : (
-          <Button
-            title="Check in here"
-            wide
-            onPress={() => navigation.navigate('Checkin')}
-          />
+          <>
+            {locked && <Text style={[styles.sub, styles.lock]}>{locked}</Text>}
+            <Button
+              title="Check in here"
+              wide
+              disabled={!!locked}
+              onPress={() => setConfirming(true)}
+            />
+          </>
         )}
       </View>
+      <PickCheckin
+        visible={confirming}
+        building={{ id, name }}
+        here={here}
+        onClose={() => setConfirming(false)}
+        onDone={() => {
+          setConfirming(false);
+          navigation.navigate('Tabs', { screen: 'Climb' });
+        }}
+      />
     </View>
   );
 }
@@ -238,4 +274,5 @@ const styles = StyleSheet.create({
     borderTopColor: colors.hairline,
   },
   center: { textAlign: 'center', paddingVertical: 13 },
+  lock: { textAlign: 'center', paddingBottom: 8 },
 });

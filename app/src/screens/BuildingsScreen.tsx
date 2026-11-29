@@ -6,6 +6,7 @@ import { api } from '../api/client';
 import type { components } from '../api/schema';
 import { useActiveCheckin } from '../checkin/active';
 import { useMe } from '../data/myTeam';
+import { PausedNotice } from '../season/paused';
 import {
   failureMessage,
   pullToRefresh,
@@ -32,6 +33,7 @@ type Props = CompositeScreenProps<
   NativeStackScreenProps<MainStackParamList>
 >;
 type Standings = components['schemas']['BuildingStandings'];
+type Building = components['schemas']['Building'];
 
 // shortcut: one standings call per building, fine for the pilot's few buildings; past about 20 it
 // needs a list endpoint with owners (DESIGN.md section 15).
@@ -46,23 +48,89 @@ async function allStandings(ids: number[]) {
   return byId;
 }
 
-// Every building and who holds it, with the score of buildings held per team (DESIGN.md section 10).
-export function BuildingsScreen({ navigation }: Props) {
+// The buildings with their standings, your building first, then by name. Shared with the pick
+// sheet, so both read the same cache.
+export function useBuildingList(hereId: number | undefined) {
   const buildings = useRead('buildings', () => api('get', '/buildings'));
   const ids = (buildings.data ?? []).map(b => b.id);
   const standings = useRead(
     ids.length ? `standings:all:${ids.join(',')}` : null,
     () => allStandings(ids),
   );
-  const here = useActiveCheckin(navigation);
-  const season = useMe().data?.season;
-
-  // Your building first, then by name.
   const list = [...(buildings.data ?? [])].sort(
     (a, b) =>
-      Number(b.id === here?.building_id) - Number(a.id === here?.building_id) ||
+      Number(b.id === hereId) - Number(a.id === hereId) ||
       a.name.localeCompare(b.name),
   );
+  return { buildings, standings, list };
+}
+
+// One building row: thumbnail, name, owner line, and "You're here" on your building.
+export function BuildingRow({
+  building,
+  standings,
+  loaded,
+  isHere,
+  onPress,
+}: {
+  building: Building;
+  standings: Standings | undefined;
+  loaded: boolean; // the standings call returned, so a missing entry failed
+  isHere: boolean;
+  onPress: () => void;
+}) {
+  const s = standings;
+  const owner = s?.owner?.code ?? null;
+  const teams = s ? standingsOrder(s.teams, owner) : [];
+  const line = s ? ownerLine(teams, owner) : null;
+  const tag = line?.code ? teams.find(t => t.code === line.code) : undefined;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[
+        building.name,
+        line ? `${line.code ? `${line.code} ` : ''}${line.text}` : null,
+        isHere ? "You're here" : null,
+      ]
+        .filter(Boolean)
+        .join(', ')}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+    >
+      <BuildingDrawing
+        buildingId={building.id}
+        teams={teams}
+        owner={owner}
+        width={48}
+        height={64}
+      />
+      <View style={styles.rowText}>
+        <Text style={type.label} numberOfLines={2}>
+          {building.name}
+        </Text>
+        {line ? (
+          <View style={styles.ownerLine}>
+            {tag && <TeamTag code={tag.code} color={tag.color_hex} />}
+            <Text style={styles.sub}>{line.text}</Text>
+          </View>
+        ) : loaded ? (
+          <Text style={styles.sub}>Standings unavailable</Text>
+        ) : null}
+      </View>
+      {isHere ? (
+        <Text style={styles.here}>You're here</Text>
+      ) : (
+        <Pictogram name="chevron" size={20} color={colors.chalkFaint} />
+      )}
+    </Pressable>
+  );
+}
+
+// Every building and who holds it, with the score of buildings held per team (DESIGN.md section 10).
+export function BuildingsScreen({ navigation }: Props) {
+  const here = useActiveCheckin(navigation);
+  const { buildings, standings, list } = useBuildingList(here?.building_id);
+  const season = useMe().data?.season;
 
   // Buildings held per team, most first, then how many are open.
   const held = new Map<string, { color: string; count: number }>();
@@ -90,6 +158,7 @@ export function BuildingsScreen({ navigation }: Props) {
         },
       })}
     >
+      <PausedNotice />
       <View style={styles.titleRow}>
         <Heading>Buildings</Heading>
         {season && <Text style={styles.sub}>{`Season ${season.id}`}</Text>}
@@ -127,59 +196,18 @@ export function BuildingsScreen({ navigation }: Props) {
         </View>
       )}
       <View>
-        {list.map(b => {
-          const s = standings.data?.get(b.id);
-          const owner = s?.owner?.code ?? null;
-          const teams = s ? standingsOrder(s.teams, owner) : [];
-          const line = s ? ownerLine(teams, owner) : null;
-          const tag = line?.code
-            ? teams.find(t => t.code === line.code)
-            : undefined;
-          const isHere = b.id === here?.building_id;
-          return (
-            <Pressable
-              key={b.id}
-              accessibilityRole="button"
-              accessibilityLabel={[
-                b.name,
-                line ? `${line.code ? `${line.code} ` : ''}${line.text}` : null,
-                isHere ? "You're here" : null,
-              ]
-                .filter(Boolean)
-                .join(', ')}
-              onPress={() =>
-                navigation.navigate('Building', { buildingId: b.id })
-              }
-              style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-            >
-              <BuildingDrawing
-                buildingId={b.id}
-                teams={teams}
-                owner={owner}
-                width={48}
-                height={64}
-              />
-              <View style={styles.rowText}>
-                <Text style={type.label} numberOfLines={2}>
-                  {b.name}
-                </Text>
-                {line ? (
-                  <View style={styles.ownerLine}>
-                    {tag && <TeamTag code={tag.code} color={tag.color_hex} />}
-                    <Text style={styles.sub}>{line.text}</Text>
-                  </View>
-                ) : standings.data ? (
-                  <Text style={styles.sub}>Standings unavailable</Text>
-                ) : null}
-              </View>
-              {isHere ? (
-                <Text style={styles.here}>You're here</Text>
-              ) : (
-                <Pictogram name="chevron" size={20} color={colors.chalkFaint} />
-              )}
-            </Pressable>
-          );
-        })}
+        {list.map(b => (
+          <BuildingRow
+            key={b.id}
+            building={b}
+            standings={standings.data?.get(b.id)}
+            loaded={!!standings.data}
+            isHere={b.id === here?.building_id}
+            onPress={() =>
+              navigation.navigate('Building', { buildingId: b.id })
+            }
+          />
+        ))}
       </View>
     </Screen>
   );

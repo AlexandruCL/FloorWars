@@ -1,7 +1,7 @@
 # Own Postgres image (plan 7.7): postgis 18-3.6 plus pgBackRest (2.60.x from the PGDG repo that
 # the base image already uses). The archive_command runs inside this container, so no sidecar.
 # Build context: infra/postgres. Local: compose.local.yml builds it; production pulls it from GHCR.
-FROM postgis/postgis:18-3.6
+FROM postgis/postgis:18-3.7
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends pgbackrest \

@@ -15,9 +15,8 @@ from app.auth.ratelimit import Decision
 from app.segments import rules, service
 from app.segments.schemas import SegmentBatch, SegmentBatchResult
 from app.valkey import ValkeyError
-from tests.checkins.conftest import CENTRE_LAT, CENTRE_LON, insert_building
 from tests.helpers import TEST_DB_URL, TEST_VALKEY_URL
-from tests.segments.api_world import TSTZRANGE_SQL, Climber, World, climb_at, make_world, utcnow
+from tests.segments.api_world import Climber, World, climb_at, make_world, utcnow
 
 pytestmark = pytest.mark.skipif(not TEST_VALKEY_URL, reason="FLOORWARS_TEST_VALKEY_URL not set")
 
@@ -138,106 +137,6 @@ def test_identical_segment_of_another_user_is_not_flagged(world: World) -> None:
     one.ok(climb_at(start))
     two.ok(climb_at(start + timedelta(minutes=5)))
     assert _flags(world) == {}
-
-
-# impossible_sequence
-
-
-def _two_checkins(
-    world: World, now: datetime, split: datetime, until: datetime | None = None
-) -> tuple[Climber, int, str, float]:
-    """A user checked in at the world's building until ``split``, then at a building about
-    1.1 km north until ``until`` (check-ins of one user cannot overlap): the user, that building,
-    its check-in and the walk between the two in seconds."""
-    user = world.climber(valid_during=Range(now - timedelta(hours=3), split))
-    building = insert_building(world.client, CENTRE_LAT + 0.01, CENTRE_LON)
-    with world.client.app.state.sessionmaker() as db:  # type: ignore[attr-defined]
-        checkin = db.execute(
-            text(
-                "INSERT INTO checkin (user_id, building_id, method, valid_during) "  # noqa: S608
-                f"VALUES (:u, :b, 'qr', {TSTZRANGE_SQL}) RETURNING id::text"
-            ),
-            {
-                "u": user.user_id,
-                "b": building,
-                "lo": split,
-                "hi": until or now + timedelta(hours=1),
-            },
-        ).scalar_one()
-        metres = db.execute(
-            text(
-                "SELECT ST_Distance(a.footprint::geography, b.footprint::geography) "
-                "FROM building a, building b WHERE a.id = :a AND b.id = :b"
-            ),
-            {"a": world.building_id, "b": building},
-        ).scalar_one()
-        db.commit()
-    assert 1000 < metres < 1200
-    return user, building, checkin, metres / rules.MAX_WALK_SPEED_MPS
-
-
-@pytest.mark.parametrize(
-    "later_first", [False, True], ids=["earlier uploaded first", "later uploaded first"]
-)
-@pytest.mark.parametrize(("slack_s", "flagged"), [(-1.0, True), (1.0, False)])
-def test_impossible_sequence_on_both_sides(
-    world: World, later_first: bool, slack_s: float, flagged: bool
-) -> None:
-    now = utcnow()
-    here_at = now - timedelta(hours=2)
-    user, building, checkin, walk_s = _two_checkins(world, now, here_at + timedelta(seconds=45))
-    # The stored end of ``here`` (30 s), then the walk, plus or minus the slack.
-    there_at = here_at + timedelta(seconds=30 + walk_s + slack_s)
-    here = climb_at(here_at)
-    there = climb_at(there_at, ascent_m=13.0, building_id=building, checkin_id=checkin)
-    order = [there, here] if later_first else [here, there]
-    for item in order:
-        result = user.ok(item)
-        assert [a["id"] for a in result["accepted"]] == [item["id"]]
-    assert _flags(world) == ({order[1]["id"]: {"impossible_sequence"}} if flagged else {})
-    assert _verified(world, order[1]) == ("verified", 60)
-
-
-def test_impossible_sequence_in_one_batch_flags_the_later_climb(world: World) -> None:
-    now = utcnow()
-    user, building, checkin, _ = _two_checkins(
-        world, now, now - timedelta(hours=2) + timedelta(seconds=45)
-    )
-    here = climb_at(now - timedelta(hours=2))
-    there = climb_at(
-        now - timedelta(hours=2) + timedelta(seconds=60),
-        ascent_m=13.0,
-        building_id=building,
-        checkin_id=checkin,
-    )
-    assert len(user.ok(there, here)["accepted"]) == 2
-    assert _flags(world) == {there["id"]: {"impossible_sequence"}}
-
-
-def test_impossible_on_both_sides_at_once_is_flagged_once(world: World) -> None:
-    now = utcnow()
-    t0 = now - timedelta(hours=2)
-    split, back = t0 + timedelta(seconds=45), t0 + timedelta(seconds=105)
-    user, building, checkin, _ = _two_checkins(world, now, split, back)
-    with world.client.app.state.sessionmaker() as db:  # type: ignore[attr-defined]
-        again = db.execute(
-            text(
-                "INSERT INTO checkin (user_id, building_id, method, valid_during) "  # noqa: S608
-                f"VALUES (:u, :b, 'qr', {TSTZRANGE_SQL}) RETURNING id::text"
-            ),
-            {"u": user.user_id, "b": world.building_id, "lo": back, "hi": now},
-        ).scalar_one()
-        db.commit()
-    here = climb_at(t0)
-    there = climb_at(
-        t0 + timedelta(seconds=60), ascent_m=13.0, building_id=building, checkin_id=checkin
-    )
-    here_again = climb_at(t0 + timedelta(seconds=120), ascent_m=14.0, checkin_id=again)
-    user.ok(here)
-    user.ok(here_again)
-    assert _flags(world) == {}
-    user.ok(there)  # both its neighbours are 30 s away in the other building
-    assert _flags(world) == {there["id"]: {"impossible_sequence"}}
 
 
 # device_shared and device_burst

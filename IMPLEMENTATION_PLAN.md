@@ -70,7 +70,7 @@ Behaviours the design relies on: short sessions between classes; strong group id
 MVP (PDF, one semester; we deliver the subset marked in section 10):
 
 - Sign-up with a one-time code sent to the university student e-mail domain. The domain check blocks outsiders and duplicate accounts. Then a choice of faculty team for the season.
-- Building check-in by scanning a printed QR code at the building entrance (signed, rotating token), or by geofence when GPS accuracy allows. This sets the "current building" for 90 minutes.
+- Building check-in by picking a building from a list, or by scanning the printed QR code at the building entrance (signed, rotating token). This sets the "current building" for 24 hours; switching to another building is locked for 24 hours after the last switch.
 - Background climb detection in an Android foreground service: barometer at 10 to 25 Hz plus the hardware step detector; on-device segmentation into ascent windows; classification as stairs, elevator, or other.
 - Building claims: each verified stair step adds points for your team in that building. The team with the most points in the rolling 7-day window owns the building. A building standings view shows each team's share in team colours, updated live over WebSocket. No floor numbers are shown or stored; the app does not need building floor data.
 - Leaderboards for individuals, teams and buildings, plus season-long progress converted into landmarks ("your faculty climbed the Eiffel Tower 3.2 times").
@@ -95,7 +95,7 @@ Out of scope (PDF): indoor positioning of individual staircases, payments, chat,
 | Points | Per verified stair step. No reward for speed. Diminishing returns per hour. Elevator rides and flat walking score nothing. | PDF, adapted (ours) |
 | Point values and the diminishing curve | Start at 1 point per verified step, halving after 300 steps in an hour (verified steps with `started_at` in the same UTC clock hour, so a verified climb's points do not depend on upload order), tune. | Ours |
 | Floor-equivalent (display only) | 20 verified steps = 1 floor-equivalent, so a team with 200 steps in a building shows "10 floors". An estimate, about 6 steps per metre times a 3.3 m storey, tuned from real data. Never a real storey number, and no building floor data is used. Every screen that shows it says "floors (estimate)". | Ours |
-| Check-in validity | 90 minutes from check-in. Segments are attributed to the building of the active check-in. | PDF |
+| Check-in validity | 24 hours from check-in. Switching to another building is locked for 24 hours after the last switch; checking in again to the same building renews the 24 hours. Segments are attributed to the building of the active check-in. | Remote check-in, decided 2026-11-25 |
 | Segment attribution | A segment needs an active check-in to count. It belongs to the check-in active when the climb started, even if it ends after `valid_until` or uploads after a new check-in. | PDF, edge cases ours |
 | Per-user limits | At most 60 segment uploads per hour and at most 600 verified steps per 10 minutes, counted on both sides of `started_at` so upload order cannot bypass the cap. At most 200 rejected items per user and hour are stored (`REJECTED_STORED_PER_HOUR`); past that an item is still answered with its real reason but nothing is written. An honest late upload can still be rejected as `rate_limit`, and two phones recording one climb under different ids get `overlap`; neither is flagged (interim, README decisions, 2026-11-07). These double as anti-cheat signals. | PDF, adapted (ours) |
 | Segment bounds | `steps` between 1 and 2000; `ascent_m` between 2.0 and 120.0; a segment counts only if its pressure change matches its steps (section 3.2). Rejected segments are stored with a reason. Besides the plausibility reasons, an item is rejected as `started_at_range` (older than 7 days or more than 5 minutes ahead), `season_inactive` (no season contains `started_at`), `no_team` (the user has no team in that season) or `overlap` (its time range overlaps a verified segment of the same user). | PDF, adapted (ours) |
@@ -134,7 +134,7 @@ PostgreSQL 18 + PostGIS       Valkey: ZINCRBY leaderboards, PUBLISH building_fli
 
 ### 3.1 Climb-to-claim sequence
 
-1. Building context is set by QR or geofence check-in (valid 90 minutes).
+1. Building context is set by a pick or QR check-in (valid 24 hours).
 2. Phone sensors emit pressure and step events.
 3. The segmenter detects an ascent window, computes features and `stair_prob` (a constant 1.0 with the rules classifier, which gives no probability).
 4. The segment is stored in the Room outbox with a client UUID.
@@ -149,7 +149,7 @@ PostgreSQL 18 + PostGIS       Valkey: ZINCRBY leaderboards, PUBLISH building_fli
 
 ### 3.2 Other data flows
 
-- Check-in: QR scan, `POST /v1/checkins` with the signed token. The server verifies the HMAC and its time window, then creates a check-in row with a 90-minute validity range.
+- Check-in: pick a building or scan the QR code, `POST /v1/checkins` with the building id or the signed token. For QR the server verifies the HMAC and its time window; for every method it refuses a switch to another building within 24 hours of the last switch, then creates a check-in row with a 24-hour validity range.
 - Share card: `GET /v1/me/season-stats`, the app renders the card locally (no image server), then the Android share sheet.
 
 ### 3.3 Sensor fusion
@@ -250,7 +250,7 @@ Third normal form. The only derived data are `team_building_score` and `building
 | `season` | `id int PK`, `active_during tstzrange` with EXCLUDE (no overlap) | Seasons never overlap. |
 | `team_membership` | `user_id PK/FK`, `season_id PK/FK`, `team_id FK` | Composite PK gives exactly one team per user per season. |
 | `building` | `id int PK`, `name text`, `footprint geometry(Polygon, 4326)` with GiST | No floor count or heights: the app does not need building floor data. |
-| `checkin` | `id uuid PK`, `user_id FK`, `building_id FK`, `method text` (`qr` or `geofence`), `valid_during tstzrange` | |
+| `checkin` | `id uuid PK`, `user_id FK`, `building_id FK`, `method text` (`qr`, `pick` or `geofence`), `valid_during tstzrange` | |
 | `climb_segment` | `id uuid` (client-generated), `device_id`, `user_id FK`, `team_id FK`, `season_id FK`, `checkin_id FK`, `building_id FK`, `steps_scored smallint`, `points int`, `ascent_m real`, `duration_s real`, `vert_speed_mps real`, `steps int`, `stair_prob real`, `status text` (`verified`, `rejected`), `reject_reason text NULL`, `started_at timestamptz` (partition key, monthly), PK `(id, started_at)` | Core fact table, partitioned by month. Rejected segments are stored with their reason. Index on `checkin_id` (0005_fk_indexes). |
 | `segment_receipt` | `device_id`, `id`, `user_id FK`, `status`, `reject_reason`, `steps_scored`, `created_at`, PK `(device_id, id)` | Unpartitioned, makes uploads idempotent (a partitioned table cannot enforce `UNIQUE(device_id, id)` without the partition key). Index on `user_id` (0005_fk_indexes). |
 | `fraud_flag` | `id bigint PK`, `segment_id`, `segment_started_at`, `user_id FK`, `rule text`, `created_at`, `resolved_at`, `resolution_note text NULL` (at most 500 characters, migration 0008_w5_admin; exported in `MyDataExport.fraud_flags`, never logged) | No foreign key to `climb_segment`, so dropping a partition is never blocked. Index on `user_id` (0005_fk_indexes). |
@@ -307,7 +307,7 @@ PDF-defined: `POST /v1/segments`, `GET /v1/buildings/{id}/standings` (was `/floo
 | `POST /v1/auth/logout` | Revoke a refresh token's family | 204 for any token; the access token lives until it expires; the app calls it best-effort on sign-out |
 | `GET /v1/teams`, `POST /v1/seasons/{id}/join` | List teams, pick one for the season | One team per user per season |
 | `GET /v1/seasons` | All seasons, newest first | Leaderboard season selector (contract 0.8.0) |
-| `POST /v1/checkins` | Check in by signed QR token or geofence | Server verifies HMAC and time window; creates 90-minute range |
+| `POST /v1/checkins` | Check in by pick, signed QR token or geofence (the app no longer sends geofence) | Server verifies HMAC and time window for QR; refuses a building switch within 24 hours (403 `building-locked`); creates 24-hour range |
 | `POST /v1/segments` | Upload a batch of segments | Idempotent; header `Idempotency-Key`; response `{accepted, rejected, flips}` |
 | `GET /v1/buildings` | Buildings list | |
 | `GET /v1/buildings/{id}/standings` | Team standings and current owner for the building in the active season | One query |
@@ -505,7 +505,7 @@ Input validation at the API boundary (Pydantic v2 strict). Parameterised SQL onl
 
 ## 8. Security and privacy
 
-- Data minimisation: raw sensor streams never leave the phone. Only per-segment features (ascent, duration, steps, vertical speed, classifier score) are uploaded. Location is used only at check-in, never tracked continuously.
+- Data minimisation: raw sensor streams never leave the phone. Only per-segment features (ascent, duration, steps, vertical speed, classifier score) are uploaded. The app does not use location (decided 2026-11-26, with remote check-in); the server's geofence check-in endpoint stays, unused by the app.
 - Encryption: TLS 1.3 in transit; LUKS-encrypted database volume; encrypted pgBackRest repository; tokens in the Android Keystore.
 - Input validation: Pydantic strict models with bounded numeric ranges. Server-side plausibility rules mirror the client rules. Signed, expiring QR tokens prevent photographed codes from being reused remotely.
 - Rate limiting: Caddy per-IP limits; a Valkey token bucket per user (at most 60 segment uploads per hour, and 200 stored rejections per hour); at most 600 verified steps per 10 minutes, counted in the database on both sides of `started_at`.
@@ -678,10 +678,12 @@ Goal: feature complete and operable.
 - Share cards (9:16): building standings, personal stats, "building flipped" moment. Rendered with `react-native-view-shot`, sent via the Android share sheet. Reuses the standings component from Week 4.
 - Season results screen and a "season paused" banner when the server switch is on.
 - Offline and error states everywhere: no network, expired token, 5xx, camera denied, missing sensor.
-- Accessible contribution mode behind a flag and non-shaming elevator wording (agree rules with Ionut).
-- GDPR: in-app privacy notice, export my data, delete my account, under-18 gate.
-- Remote check-in (decided 2026-11-25): pick a building from a list and climb anywhere, home included. New `POST /v1/checkins` method `pick` (`building_id`); check-ins last 24 h (`checkin_ttl_s` 86400); a 24 h cooldown on switching building, for every method (403 `building-locked`). QR stays as the quick check-in at the faculty; the geofence button leaves the app. The `impossible_sequence` flag goes, since the check-in building no longer says where the user is. Contract change reviewed by Ionut. Spec: `cristea/week_5/remote_checkin.md`. The same PR updates the 90-minute and "QR or geofence" lines in sections 1, 2, 3, 5, 6 and the glossary.
-- Classifier tuning pass 2. Thresholds move into a structure that the server `config` table can override via `GET /v1/config`.
+- Accessible contribution mode behind a flag and non-shaming elevator wording (agree rules with Ionut). Decided 2026-11-26: the flag is a setting on the You tab, "I can't use stairs", stored on the phone; it turns on the existing landing-scan path (20 points per scan, Ionut's server value) on any phone, barometer or not. No walking-step points and no server change. Ionut confirms the rules in the PR review.
+- GDPR: in-app privacy notice, export my data, delete my account, under-18 gate. Decided 2026-11-26: the under-18 gate is the sign-in checkbox and the server's 403 (done in Week 2); the notice text lives in `docs/privacy.md` and in the app; the export is saved unchanged as a JSON file through the share sheet; delete is a confirm sheet, then `DELETE /v1/me`, then sign-out.
+- Remote check-in (decided 2026-11-25): pick a building from a list and climb anywhere, home included. New `POST /v1/checkins` method `pick` (`building_id`); check-ins last 24 h (`checkin_ttl_s` 86400); a 24 h cooldown on switching building, for every method (403 `building-locked`). QR stays as the quick check-in at the faculty; the geofence button leaves the app. The `impossible_sequence` flag goes, since the check-in building no longer says where the user is. Contract change reviewed by Ionut. Spec: `cristea/week_5/remote_checkin.md`. The same PR updates the 90-minute and "QR or geofence" lines in sections 1, 2, 3, 5, 6 and the glossary. Decided 2026-11-26: Cristea's session builds the server half from the spec and Ionut reviews it; `Checkin` gains `switch_locked_until`, so the app shows the unlock time before a 403; the app drops the location library, both location permissions and the location copy (the server geofence endpoint stays).
+- Classifier tuning pass 2. Thresholds move into a structure that the server `config` table can override via `GET /v1/config`. Decided 2026-11-26: pass 2 runs on the 21 existing real traces; the Kotlin values are the defaults (elevator speed 0.5 m/s, at most 10 steps per metre, ascent 2 to 120 m), and an override field that is missing or out of bounds keeps the default.
+- Contract 0.10.0-draft (added 2026-11-26, Cristea writes it, Ionut reviews): the `pick` check-in, 24 h check-ins, `switch_locked_until` and 403 `building-locked`; optional `paused` on `Season`; `GET /v1/seasons/{id}/results` for the season results screen; `ClassifierConfig` examples set to the Kotlin values, plus `min_ascent_m` and `max_ascent_m`. Changed 2026-11-29: Ionut's 0.10.0-draft (PR #97) carries `paused`, the results endpoint and the examples; Cristea's 0.11.0-draft on top of it adds the check-in parts and the ascent bounds. The results screen reads the user's rank and points from `GET /v1/me/season-stats`.
+- Week 4 finish (carried over 2026-11-26): the real-server switch, the two-phone checks and the tester APK from `cristea/week_4/finish_week_4.md`, after Ionut's Week 4 deploy; `DEV_SKIP_SIGN_IN` set to `false` before the pilot.
 
 **Ionut**
 - Admin panel (SQLAdmin, IP-allowlisted through Caddy `remote_ip`, admin flag on the user, no JWT claim): edit building footprints (GeoJSON), create seasons, assign teams, review and resolve fraud flags, "season paused" switch.
@@ -869,7 +871,7 @@ Our 6 weeks map onto this as: Week 1 = M1, Week 2 and 3 = M2, Week 4 = M3, Week 
 | Background sync trigger: decided 2026-11-06, WorkManager from the native module, waking the JS worker through Headless JS | Cristea | Week 3 |
 | Point values and diminishing-returns curve | Both | Week 3 |
 | CI precision threshold for the trace-replay gate | Cristea | Week 2 |
-| Accessible contribution mode rules. Cristea's position 2026-11-17: the app shows the `points` the server returns for a landing scan and computes none; the per-scan value is Ionut's server setting. Decided 2026-11-19 (Ionut): 20 points per landing scan | Both | Week 4 |
+| Accessible contribution mode rules. Cristea's position 2026-11-17: the app shows the `points` the server returns for a landing scan and computes none; the per-scan value is Ionut's server setting. Decided 2026-11-19 (Ionut): 20 points per landing scan. Decided 2026-11-26 (Cristea): the mode is the You-tab setting "I can't use stairs", which turns on landing scans on any phone; no walking-step points. Ionut confirms in the Week 5 review | Both | Week 5 |
 | Bring a third person for the pilot logistics (captains, recruiting)? Cristea's position 2026-11-17: no. Decided 2026-11-20 (Ionut): no third person for the pilot | Both | Week 4 |
 
 ### 15.4 Glossary
@@ -879,7 +881,7 @@ Our 6 weeks map onto this as: Week 1 = M1, Week 2 and 3 = M2, Week 4 = M3, Week 
 | Segment | One detected ascent window with its features and classification. |
 | Claim | The current owner of a building in a season. |
 | Flip | A change of building owner. |
-| Check-in | A 90-minute context that says which building the user is in. |
+| Check-in | A 24-hour context that says which building the user's climbs count for. |
 | Outbox | Local queue of segments waiting to upload. |
 | Plausibility rules | Server checks on speed, cadence, steps per metre, pressure-steps match and rate. |
 | Season | A two-week competition round (one week for the launch). |

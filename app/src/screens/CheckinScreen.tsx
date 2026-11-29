@@ -9,16 +9,16 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { api, ApiError } from '../api/client';
-import { setActiveCheckin } from '../checkin/active';
+import { setActiveCheckin, useActiveCheckin } from '../checkin/active';
 import { DeviceError, type CheckinDeps } from '../checkin/deps';
 import { deviceLibs } from '../checkin/deviceLibs';
+import { PickCheckin } from '../checkin/PickCheckin';
 import { parseQrPayload } from '../checkin/qr';
 import {
   errorKind,
-  errorMessage,
-  successText,
+  failureText,
+  unlockFor,
   type Checkin,
-  type Method,
   type Phase,
 } from '../checkin/state';
 import type { MainStackParamList } from '../navigation/types';
@@ -49,47 +49,44 @@ async function buildingName(id: number): Promise<string | null> {
 
 export function CheckinScreen({ navigation, deps = deviceLibs }: Props) {
   const [phase, setPhase] = useState<Phase>({ name: 'idle' });
+  const [picking, setPicking] = useState(false);
+  const here = useActiveCheckin(navigation);
   const { bottom } = useSafeAreaInsets();
   // The scanner fires on every frame that holds a code; only the first one counts.
   const busy = useRef(false);
 
-  const fail = (e: unknown, method: Method) => {
+  const fail = (e: unknown) => {
     busy.current = false;
-    setPhase({ name: 'error', kind: errorKind(e, method), method });
+    setPhase({
+      name: 'error',
+      kind: errorKind(e, 'qr'),
+      method: 'qr',
+      unlockMs: unlockFor(e, here?.switch_locked_until_ms),
+    });
   };
+  // Success: back on Climb, where the building's windows light up (DESIGN.md section 10).
+  const done = () => navigation.navigate('Tabs', { screen: 'Climb' });
 
-  const submit = async (
-    body:
-      | { method: 'qr'; qr_token: string }
-      | {
-          method: 'geofence';
-          latitude: number;
-          longitude: number;
-        },
-  ) => {
+  const submit = async (body: { method: 'qr'; qr_token: string }) => {
     setPhase({ name: 'submitting' });
     try {
       const checkin: Checkin = await api('post', '/checkins', { body });
       const name = await buildingName(checkin.building_id);
       await setActiveCheckin(checkin, name);
       busy.current = false;
-      setPhase({
-        name: 'success',
-        checkin,
-        building: name ?? `Building ${checkin.building_id}`,
-      });
+      done();
     } catch (e) {
-      fail(e, body.method);
+      fail(e);
     }
   };
 
   const startScan = async () => {
     try {
       if (!(await deps.requestCameraPermission())) {
-        return fail(new DeviceError('denied'), 'qr');
+        return fail(new DeviceError('denied'));
       }
     } catch (e) {
-      return fail(e, 'qr');
+      return fail(e);
     }
     busy.current = false;
     setPhase({ name: 'scanning' });
@@ -107,20 +104,9 @@ export function CheckinScreen({ navigation, deps = deviceLibs }: Props) {
     if (parsed.expired) {
       return fail(
         new ApiError(403, { type: 'urn:floorwars:problem:qr-expired' }),
-        'qr',
       );
     }
     submit({ method: 'qr', qr_token: parsed.token });
-  };
-
-  const useLocation = async () => {
-    setPhase({ name: 'locating' });
-    try {
-      const { latitude, longitude } = await deps.getPosition();
-      await submit({ method: 'geofence', latitude, longitude });
-    } catch (e) {
-      fail(e, 'geofence');
-    }
   };
 
   const { ScannerView } = deps;
@@ -142,68 +128,62 @@ export function CheckinScreen({ navigation, deps = deviceLibs }: Props) {
       </View>
     );
   }
+  const pick = (
+    <Button
+      title="Pick a building"
+      variant="text"
+      onPress={() => setPicking(true)}
+    />
+  );
   return (
     <Screen>
       {phase.name === 'idle' && (
         <>
           <Body>
-            Scan the code at the building entrance. No code in sight? Use your
-            location instead.
+            Scan the code at the building entrance. No code in sight? Pick a
+            building instead.
           </Body>
           <Button title="Scan entrance code" onPress={startScan} />
-          <Button
-            title="Use my location"
-            variant="text"
-            onPress={useLocation}
-          />
+          {pick}
         </>
       )}
-      {(phase.name === 'locating' || phase.name === 'submitting') && (
+      {phase.name === 'submitting' && (
         <>
           <ActivityIndicator
             accessibilityLabel="Checking in"
             color={colors.chalk}
             size="large"
           />
-          <Body>
-            {phase.name === 'locating'
-              ? 'Finding your position...'
-              : 'Checking in...'}
-          </Body>
-        </>
-      )}
-      {phase.name === 'success' && (
-        <>
-          <Heading>{successText(phase.building, phase.checkin)}</Heading>
-          <Button title="Done" onPress={() => navigation.goBack()} />
+          <Body>Checking in...</Body>
         </>
       )}
       {phase.name === 'error' && (
         <>
           <Heading>Not checked in</Heading>
-          <ErrorText message={errorMessage(phase.kind, phase.method)} />
+          <ErrorText message={failureText(phase.kind, phase.unlockMs)} />
           {phase.kind === 'denied' && (
             <Button
-              title="Open Settings"
+              title="Open settings"
               onPress={() => Linking.openSettings()}
             />
           )}
           <Button
-            title={
-              phase.method === 'qr' ? 'Scan again' : 'Try my location again'
-            }
+            title="Scan again"
             variant={phase.kind === 'denied' ? 'text' : 'primary'}
-            onPress={phase.method === 'qr' ? startScan : useLocation}
+            onPress={startScan}
           />
-          <Button
-            title={
-              phase.method === 'qr' ? 'Use my location' : 'Scan entrance code'
-            }
-            variant="text"
-            onPress={phase.method === 'qr' ? useLocation : startScan}
-          />
+          {pick}
         </>
       )}
+      <PickCheckin
+        visible={picking}
+        here={here}
+        onClose={() => setPicking(false)}
+        onDone={() => {
+          setPicking(false);
+          done();
+        }}
+      />
     </Screen>
   );
 }

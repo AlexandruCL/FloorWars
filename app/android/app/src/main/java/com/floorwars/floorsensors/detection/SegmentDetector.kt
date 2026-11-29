@@ -3,6 +3,7 @@ package com.floorwars.floorsensors.detection
 import com.floorwars.floorsensors.RawSensorEvent
 import com.floorwars.floorsensors.classifier.CLASSIFIER_VERSION
 import com.floorwars.floorsensors.classifier.Classifier
+import com.floorwars.floorsensors.classifier.ClassifierThresholds
 import com.floorwars.floorsensors.classifier.RULES_STAIR_PROB
 import com.floorwars.floorsensors.classifier.Verdict
 import com.floorwars.floorsensors.outbox.OutboxSegment
@@ -17,12 +18,14 @@ data class ActiveCheckin(
     val id: String,
     val buildingId: Int,
     val buildingName: String?,
-    val validUntilMs: Long
+    val validUntilMs: Long,
+    // Until then the server refuses a check-in to another building; 0 when unknown.
+    val switchLockedUntilMs: Long = 0
 ) {
     fun isValidAt(nowMs: Long) = id.isNotEmpty() && buildingId >= 1 && validUntilMs > nowMs
 }
 
-// The server's bounds (contracts/openapi.yaml, SegmentFields). Kept apart from ScoringThresholds,
+// The server's bounds (contracts/openapi.yaml, SegmentFields). Kept apart from ClassifierThresholds,
 // which tune; these change only with the contract.
 object ContractBounds {
     const val MIN_ASCENT_M = 2.0
@@ -40,10 +43,14 @@ class SegmentDetector(
     private val wallClockOffsetMs: Long,
     private val hasBarometer: Boolean,
     private val checkinAt: (startMs: Long) -> ActiveCheckin?,
+    thresholds: ClassifierThresholds = ClassifierThresholds.DEFAULT,
     private val live: LiveSegmenter = LiveSegmenter(),
-    private val classifier: Classifier = Classifier(),
     private val newId: () -> String = { UUID.randomUUID().toString() }
 ) {
+    // Swapped by setClassifierThresholds on the JS thread; the next segment uses the new values.
+    @Volatile
+    var thresholds = thresholds
+
     // Written on the sensor thread, read by getStatus on another.
     @Volatile
     var rejectedCount = 0
@@ -66,7 +73,8 @@ class SegmentDetector(
     fun stop() = live.stop().forEach(::store)
 
     private fun store(s: Segment) {
-        val storable = classifier.verdict(s) == Verdict.STAIRS && s.pressureStepsMatch &&
+        // STAIRS includes the pressure-steps match under the current thresholds.
+        val storable = Classifier(thresholds).verdict(s) == Verdict.STAIRS &&
             s.ascentM in ContractBounds.MIN_ASCENT_M..ContractBounds.MAX_ASCENT_M &&
             s.steps in ContractBounds.MIN_STEPS..ContractBounds.MAX_STEPS
         if (!storable) {
@@ -91,7 +99,7 @@ class SegmentDetector(
                 vertSpeedMps = s.vertSpeedMps,
                 steps = s.steps,
                 stepsPerM = s.stepsPerM,
-                pressureStepsMatch = s.pressureStepsMatch,
+                pressureStepsMatch = true,
                 stairProb = RULES_STAIR_PROB,
                 classifierVersion = CLASSIFIER_VERSION,
                 hasBarometer = hasBarometer

@@ -1,6 +1,7 @@
 package com.floorwars.floorsensors.detection
 
 import com.floorwars.floorsensors.RawSensorEvent
+import com.floorwars.floorsensors.classifier.ClassifierThresholds
 import com.floorwars.floorsensors.outbox.OutboxSegment
 import com.floorwars.floorsensors.outbox.SegmentOutbox
 import com.floorwars.floorsensors.segmenter.SegmenterParams
@@ -89,5 +90,26 @@ class SegmentDetectorTest {
         run(detector, climbS = 30.0, speedMps = 0.2, stepsPerM = 6.0)
         assertEquals(emptyList<OutboxSegment>(), outbox.rows)
         assertEquals(1, detector.noCheckinCount)
+    }
+
+    @Test
+    fun thresholdsSwappedOnARunningDetectorApplyToTheNextSegment() {
+        val outbox = FakeOutbox()
+        val detector = SegmentDetector(outbox, offsetMs, true, { checkin })
+        detector.thresholds = ClassifierThresholds.DEFAULT.copy(minStepsPerMetre = 7.0)
+        run(detector, climbS = 30.0, speedMps = 0.2, stepsPerM = 6.0)
+        assertEquals(emptyList<OutboxSegment>(), outbox.rows)
+        assertEquals(1, detector.rejectedCount)
+
+        // 3 steps per metre: no match under the defaults, stored under an override of 2.5.
+        val tuned = SegmentDetector(
+            outbox,
+            offsetMs,
+            true,
+            { checkin },
+            ClassifierThresholds.DEFAULT.copy(minStepsPerMetre = 2.5)
+        )
+        run(tuned, climbS = 30.0, speedMps = 0.2, stepsPerM = 3.0)
+        assertEquals(true, outbox.rows.single().pressureStepsMatch)
     }
 }
