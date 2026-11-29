@@ -356,3 +356,30 @@ def test_delete_logs_a_hash_and_counts_only(game: Game, caplog: pytest.LogCaptur
     line = build_formatter().format(record)
     assert json.loads(line)["rows"]["landing_scan"] == 1
     assert email not in line and str(victim.user_id) not in line
+
+
+def test_delete_leaves_a_closed_seasons_scores_and_owners(game: Game) -> None:
+    """Decided 2026-11-29: a closed season's snapshot is final, so only the user's rows go."""
+    client, world, victim = game.world.client, game.world, game.victim
+    with _db(client) as db:
+        db.execute(
+            text("UPDATE season SET closed_at = now() WHERE id = :s"), {"s": world.season_id}
+        )
+        db.commit()
+
+    def state() -> tuple[Any, ...]:
+        with _db(client) as db:
+            scores = db.execute(text("SELECT * FROM team_building_score ORDER BY 1, 2, 3")).all()
+            claims = db.execute(text("SELECT * FROM building_claim ORDER BY 1, 2")).all()
+            events = db.execute(text("SELECT count(*) FROM game_event")).scalar_one()
+        return (scores, claims, events)
+
+    before = state()
+    assert client.delete("/v1/me", headers=victim.headers).status_code == 204
+    assert state() == before
+    assert _owner(game) == "AC"
+    assert (
+        scalar(client, "SELECT count(*) FROM climb_segment WHERE user_id = :u", u=victim.user_id)
+        == 0
+    )
+    assert str(victim.user_id) not in dict(lb.top(game.vk, lb.users_key(world.season_id), 10) or [])

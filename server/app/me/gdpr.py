@@ -3,17 +3,17 @@
 Export: the caller's rows of every user-owned table, as ``MyDataExport``. Token hashes are left
 out (``EXCLUDED``); ``otp_challenge`` (sign-in code hashes) is never read.
 
-Delete, in one transaction: lock the user, subtract the user's points and steps from
-``team_building_score`` (score rows in the claim path's sorted order), delete the user (the
-``ON DELETE CASCADE`` keys remove the owned rows) and the sign-in codes of the user's e-mail
-(``otp_challenge`` has no foreign key), then recompute the owner of every building the
-user scored in (``claim.recompute_owner``, after the delete, so the user's points no longer count).
-After the commit, best effort: publish the flips, drop the user from the boards
-(``leaderboards.remove_user``) and close the user's sockets in every process
-(``hub.CLOSE_CHANNEL``).
-
-TODO(W5-4, decided 2026-11-29): skip seasons with ``season.closed_at`` set (``0009_w5_jobs``,
-after the merge of ``feat/w5-jobs``); until then every season is treated as open.
+Delete, in one transaction, in the lock order of the scoring paths (user, season,
+``team_building_score``, ``building_claim``, then the feed lock inside ``recompute_owner``): lock
+the user; read the user's seasons ``FOR SHARE`` and leave out the closed ones (decided 2026-11-29:
+their results snapshot is final, so their scores and owners stay); subtract the user's points and
+steps from ``team_building_score`` in sorted order; delete the user (the ``ON DELETE CASCADE`` keys
+remove the owned rows, closed seasons included) and the sign-in codes of the user's e-mail
+(``otp_challenge`` has no foreign key); lock the affected claim rows (``claim.lock_claims``), then
+recompute their owners (after the delete, so the user's points no longer count).
+After the commit, best effort: publish the flips, drop the user from the boards of every season,
+closed ones too, as the boards are always rebuilt from the database (``leaderboards.remove_user``),
+and close the user's sockets in every process (``hub.CLOSE_CHANNEL``).
 """
 
 import logging
@@ -37,6 +37,7 @@ from app.db.models import (
     LandingScan,
     OtpChallenge,
     RefreshToken,
+    Season,
     SegmentReceipt,
     TeamBuildingScore,
     TeamMembership,
@@ -150,7 +151,9 @@ def delete_user(
     if not lock_user(db, user_id):
         raise unauthorized("Invalid or expired access token.")  # deleted meanwhile
     email = db.scalars(select(User.email).where(User.id == user_id)).one()
-    scores = db.execute(_USER_SCORES, {"u": user_id}).all()
+    all_scores = db.execute(_USER_SCORES, {"u": user_id}).all()
+    closed = _closed_seasons(db, {s.season_id for s in all_scores})
+    scores = [s for s in all_scores if s.season_id not in closed]
     for s in scores:  # sorted: the same lock order as the claim path's ``_add_scores``
         db.execute(
             update(TeamBuildingScore)
@@ -173,8 +176,10 @@ def delete_user(
     db.execute(delete(User).where(User.id == user_id))
     otp = db.execute(delete(OtpChallenge).where(OtpChallenge.email == email))
     counts["otp_challenge"] = otp.rowcount  # type: ignore[attr-defined]
+    keys = sorted({(s.season_id, s.building_id) for s in scores})
+    claim.lock_claims(db, keys)  # every claim row before a flip takes the feed lock
     flips: list[Flip] = []
-    for season_id, building_id in sorted({(s.season_id, s.building_id) for s in scores}):
+    for season_id, building_id in keys:
         flip = claim.recompute_owner(db, season_id, building_id, now)
         if flip is not None:
             flips.append(flip)
@@ -184,7 +189,19 @@ def delete_user(
         extra={"user": hashed_subject(str(user_id)), "rows": counts, "flips": len(flips)},
     )
     if valkey is not None:
-        _after_commit(valkey, user_id, sorted({s.season_id for s in scores}), flips)
+        _after_commit(valkey, user_id, sorted({s.season_id for s in all_scores}), flips)
+
+
+def _closed_seasons(db: Session, season_ids: set[int]) -> set[int]:
+    """The closed ones among ``season_ids``, read ``FOR SHARE`` like ``state.blocked_seasons``:
+    a running close finishes first and is seen, a later one waits for this commit."""
+    rows = db.execute(
+        select(Season.id, Season.closed_at)
+        .where(Season.id.in_(sorted(season_ids)))
+        .order_by(Season.id)
+        .with_for_update(read=True)
+    )
+    return {r.id for r in rows if r.closed_at is not None}
 
 
 def _after_commit(
