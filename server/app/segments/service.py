@@ -14,7 +14,7 @@ import logging
 import uuid
 from collections import defaultdict
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from app import leaderboards
 from app.api.problems import forbidden, service_unavailable, too_many_requests, unauthorized
 from app.auth.ratelimit import RateLimiter
+from app.seasons import state
 from app.segments import claim, repository, rules
 from app.segments.models import (
     STATUS_REJECTED,
@@ -313,7 +314,10 @@ def _check_rules(
     contexts = repository.load_contexts(
         db, user_id, [(items[n].checkin_id, items[n].started_at) for n in in_bounds]
     )
+    blocked = state.blocked_seasons(db, {c.season_id for c in contexts if c.season_id is not None})
     for n, ctx in zip(in_bounds, contexts, strict=True):
+        if ctx.season_id in blocked:  # a paused season counts as no season: season_inactive
+            ctx = replace(ctx, season_id=None)
         checks[n] = (rules.check_state_and_physics(items[n], ctx, user_id), ctx)
     return checks
 

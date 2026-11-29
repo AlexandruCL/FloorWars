@@ -39,6 +39,7 @@ from app.auth.ratelimit import RateLimiter
 from app.landing import repository
 from app.landing.schemas import LandingScanIn, LandingScanResult
 from app.qr_token import QrExpiredError, QrNotYetValidError, QrTokenError, verify_landing
+from app.seasons import state
 from app.segments import claim
 from app.segments import repository as segments_repository
 from app.segments.schemas import BuildingFlip
@@ -137,6 +138,8 @@ def scan(
         raise forbidden("You are not checked in at this building.", type_=NO_CHECKIN)
     if ctx.season_id is None:
         raise forbidden("No season is running.", type_=SEASON_INACTIVE)
+    if state.blocked_seasons(db, {ctx.season_id}):
+        raise forbidden("The season is paused.", type_=SEASON_INACTIVE)
     if ctx.team_id is None:
         raise forbidden("Join a team to score.", type_=NO_TEAM)
     # Taken last, so a refused scan does not start the building's 10-minute cooldown.
