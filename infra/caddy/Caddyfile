@@ -92,16 +92,38 @@
 	}
 }
 
-# Later (Week 5): admin panel and Grafana, team IPs only (plan 7.1).
-# {$ADMIN_DOMAIN} {
-# 	import security_headers
-# 	@team remote_ip <TEAM_IP_1>/32 <TEAM_IP_2>/32
-# 	handle @team {
-# 		reverse_proxy admin:8000
-# 	}
-# 	respond 403
-# }
-#
+# Admin panel (W5-1, plan 7.1): the `admin` service, team IPs only, everything else 403.
+# ADMIN_DOMAIN and ADMIN_ALLOWED_IPS (space-separated CIDRs) come from infra/.env, never committed.
+# Unset, the site is admin.invalid and the allowlist is TEST-NET-1, which matches nobody.
+# The panel also needs an admin sign-in (e-mail code, user.is_admin) behind this.
+{$ADMIN_DOMAIN:admin.invalid} {
+	# security_headers, except a CSP that lets SQLAdmin load its own CSS, JS and fonts
+	# (/admin/statics) and run its inline scripts and styles.
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
+		Permissions-Policy "geolocation=(), camera=(), microphone=()"
+		-Server
+		-Via
+	}
+	@team remote_ip {$ADMIN_ALLOWED_IPS:192.0.2.1/32}
+	handle @team {
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy admin:8000
+	}
+	respond 403
+	log {
+		output stdout
+		format json
+	}
+}
+
+# Later (Week 5): Grafana, team IPs only (plan 7.1).
 # {$GRAFANA_DOMAIN} {
 # 	import security_headers
 # 	@team remote_ip <TEAM_IP_1>/32 <TEAM_IP_2>/32

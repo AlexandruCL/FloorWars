@@ -32,7 +32,9 @@ def list_seasons(_user: CurrentUser, db: DbSession) -> list[SeasonOut]:
         rng = season.active_during
         if rng.lower is None or rng.upper is None:
             raise RuntimeError("season range must be bounded")
-        out.append(SeasonOut(id=season.id, starts_at=rng.lower, ends_at=rng.upper))
+        out.append(
+            SeasonOut(id=season.id, starts_at=rng.lower, ends_at=rng.upper, paused=season.paused)
+        )
     return out
 
 

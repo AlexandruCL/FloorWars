@@ -19,6 +19,11 @@ services:
     environment:
       DOMAIN: ":80" # any host, HTTP only; set DOMAIN=localhost for Caddy's internal TLS on 8443
       ACME_EMAIL: dev@localhost.invalid
+      # Admin panel on https://admin.localhost:8443 (Caddy's internal CA). Docker Desktop's
+      # port forward shows the host as a private address; set ADMIN_ALLOWED_IPS=192.0.2.1/32 in
+      # infra/.env to see the 403.
+      ADMIN_DOMAIN: admin.localhost
+      ADMIN_ALLOWED_IPS: ${ADMIN_ALLOWED_IPS:-127.0.0.1/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16}
 
   api:
     image: floorwars-api:local
@@ -29,6 +34,15 @@ services:
       FLOORWARS_LOG_LEVEL: ${FLOORWARS_LOG_LEVEL:-INFO}
       FLOORWARS_MAIL_BACKEND: log # codes are not sent; the log shows "mail sent" only
       FLOORWARS_ACS_ENDPOINT: https://local.communication.azure.com # dummy; the settings reject ""
+      FLOORWARS_MAIL_FROM: ""
+
+  admin:
+    image: floorwars-api:local
+    environment:
+      FLOORWARS_ENV: dev
+      FLOORWARS_LOG_LEVEL: ${FLOORWARS_LOG_LEVEL:-INFO}
+      FLOORWARS_MAIL_BACKEND: log # no code is sent: docs/runbook.md shows a local sign-in
+      FLOORWARS_ACS_ENDPOINT: https://local.communication.azure.com
       FLOORWARS_MAIL_FROM: ""
 
   migrate:
@@ -61,3 +75,5 @@ secrets:
     file: ./local-secrets/acs_access_key
   migration_database_url:
     file: ./local-secrets/migration_database_url
+  admin_session_key:
+    file: ./local-secrets/admin_session_key

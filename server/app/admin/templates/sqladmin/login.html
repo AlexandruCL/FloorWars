@@ -1,0 +1,28 @@
+{% extends "sqladmin/base.html" %}
+{# FloorWars: e-mail, then the code from the e-mail (app/admin/auth.py). #}
+{% block body %}
+<div class="d-flex align-items-center justify-content-center vh-100">
+  <form class="col-lg-6 col-md-6 card card-md" action="{{ url_for('admin:login') }}" method="POST" autocomplete="off">
+    <div class="card-body">
+      <h2 class="card-title text-center mb-4">{{ admin.title }}</h2>
+      {% if request.query_params.get('sent') %}
+      <div class="alert alert-info">If this address belongs to an admin, a code was sent. Enter it below.</div>
+      {% endif %}
+      {% if error %}
+      <div class="alert alert-danger">Wrong e-mail or code, or too many attempts.</div>
+      {% endif %}
+      <div class="mb-3">
+        <label class="form-label" for="username">E-mail</label>
+        <input id="username" name="username" type="email" class="form-control" autocomplete="username" required>
+      </div>
+      <div class="mb-2">
+        <label class="form-label" for="password">Code (leave empty to get one by e-mail)</label>
+        <input id="password" name="password" type="text" inputmode="numeric" class="form-control" autocomplete="one-time-code">
+      </div>
+      <div class="form-footer">
+        <button type="submit" class="btn btn-primary w-100">Continue</button>
+      </div>
+    </div>
+  </form>
+</div>
+{% endblock %}
