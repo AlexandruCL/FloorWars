@@ -102,7 +102,8 @@ Out of scope (PDF): indoor positioning of individual staircases, payments, chat,
 | Age | Users under 18 are not accepted. | PDF |
 | Accessibility | An accessible contribution mode (points for walking steps or for supporting actions). Copy never shames elevator use. | PDF mitigation, rules ours |
 | Safety | Safety copy in onboarding. No speed rewards. Hourly caps. | PDF |
-| Season close | One transaction snapshots final claims into a results table. | PDF |
+| Season close | One transaction snapshots final claims into a results table. | PDF Seasons close at `ends_at`; a late upload into a closed season is rejected `season_inactive`. |
+| Season pause | A paused season rejects uploads (`season_inactive`) and landing scans (403), allows joins and check-ins, and freezes ownership. One exception: `DELETE /me` subtracts the user's points and recomputes owners at once, publishing any flip, because the flip follows from the data being gone, not from play. | Q4, 2026-11-29 |
 
 ---
 
@@ -160,7 +161,7 @@ PostgreSQL 18 + PostGIS       Valkey: ZINCRBY leaderboards, PUBLISH building_fli
   - Steps per metre of ascent: stair steps are 15 to 18 cm, so stairs give roughly 6 steps per metre. An elevator gives almost none.
 - Car rides on hills are excluded by GPS speed and the absence of steps.
 - Shaking the phone produces steps without ascent. Blowing on the sensor produces pressure spikes without steps.
-- **Points need a matching pressure change.** A segment scores only if its steps and its pressure change agree: stairs need both a rise in metres and steps at about 6 per metre. Steps with no ascent (shaking, flat walking) score nothing. Ascent with no steps (elevator, or a lift-like rise) scores nothing.
+- **Points need a matching pressure change.** A segment scores only if its steps and its pressure change agree: stairs need both a rise in metres and steps at about 6 per metre. Steps with no ascent (shaking, flat walking) score nothing. Ascent with no steps (elevator, or a lift-like rise) scores nothing. Classifier config examples follow these thresholds (elevator above 0.5 m/s, stairs at most 10 steps/m). Admin panel bounds (not the server's rules): speeds 0.01 to 5 m/s, steps per metre 0.1 to 20, windows 1 to 600 s, footprints inside longitude 20 to 30 and latitude 43.5 to 48.5.
 - Real traces so far (21, two Samsung phones, 2026-10-29): pressure arrives at about 25 Hz (SM-S918B) or 10 Hz (SM-G985F) at `SENSOR_DELAY_GAME`; step events can lag pressure by up to 240 ms; stairs gave 4.3 to 8.7 steps per metre (hand 4.3 to 6.8, pocket 6.7 to 8.7). Segmenter windows must be in seconds, not samples, and must tolerate out-of-order events.
 - Exact thresholds are tuned on labelled pilot data and on the synthetic and real traces (`docs/trace_format.md`). Precision and recall against hand-labelled climbs go into the final report.
 - Server-side checks repeat the plausibility rules, because a modified client cannot be trusted.
@@ -252,7 +253,7 @@ Third normal form. The only derived data are `team_building_score` and `building
 | `checkin` | `id uuid PK`, `user_id FK`, `building_id FK`, `method text` (`qr` or `geofence`), `valid_during tstzrange` | |
 | `climb_segment` | `id uuid` (client-generated), `device_id`, `user_id FK`, `team_id FK`, `season_id FK`, `checkin_id FK`, `building_id FK`, `steps_scored smallint`, `points int`, `ascent_m real`, `duration_s real`, `vert_speed_mps real`, `steps int`, `stair_prob real`, `status text` (`verified`, `rejected`), `reject_reason text NULL`, `started_at timestamptz` (partition key, monthly), PK `(id, started_at)` | Core fact table, partitioned by month. Rejected segments are stored with their reason. Index on `checkin_id` (0005_fk_indexes). |
 | `segment_receipt` | `device_id`, `id`, `user_id FK`, `status`, `reject_reason`, `steps_scored`, `created_at`, PK `(device_id, id)` | Unpartitioned, makes uploads idempotent (a partitioned table cannot enforce `UNIQUE(device_id, id)` without the partition key). Index on `user_id` (0005_fk_indexes). |
-| `fraud_flag` | `id bigint PK`, `segment_id`, `segment_started_at`, `user_id FK`, `rule text`, `created_at`, `resolved_at` | No foreign key to `climb_segment`, so dropping a partition is never blocked. Index on `user_id` (0005_fk_indexes). |
+| `fraud_flag` | `id bigint PK`, `segment_id`, `segment_started_at`, `user_id FK`, `rule text`, `created_at`, `resolved_at`, `resolution_note text NULL` (at most 500 characters, migration 0008_w5_admin; exported in `MyDataExport.fraud_flags`, never logged) | No foreign key to `climb_segment`, so dropping a partition is never blocked. Index on `user_id` (0005_fk_indexes). |
 | `team_building_score` | `season_id`, `building_id`, `team_id` (composite PK), `points int`, `steps int` | Derived. Season totals. |
 | `building_claim` | `season_id`, `building_id` (composite PK), `team_id FK NULL` (null = unowned), `claimed_at NULL` | Derived. Current owner per season and building, from the rolling 7 days. |
 | `game_event` | `id bigint PK`, `kind` (`building_flipped`, `season_state`), `season_id`, `building_id`, `from_team`, `to_team`, `payload jsonb`, `created_at` | Append-only, written in the claim transaction (7.2.1). |
@@ -316,7 +317,7 @@ PDF-defined: `POST /v1/segments`, `GET /v1/buildings/{id}/standings` (was `/floo
 | `GET /v1/me/events` | Game events after a given id, of every season the user has joined | Notification fallback and WebSocket replay (7.2.1); ordered by id, paged |
 | `POST /v1/landing-scans` | Barometer-less fallback scan on a stair landing | Strict rate limit |
 | `GET /v1/config` | Classifier thresholds (versioned) | Revert in seconds without a deploy |
-| `GET /v1/me/export`, `DELETE /v1/me` | GDPR export and delete | Delete cascades; it must also delete the leaderboard markers `fw:lb:s{season}:built`, or the user stays on the boards for up to 1 h |
+| `GET /v1/me/export`, `DELETE /v1/me` | GDPR export and delete | Delete cascades; it must also delete the leaderboard markers `fw:lb:s{season}:built`, or the user stays on the boards for up to 1 h `DELETE /me` leaves closed seasons' scores and owners unchanged (the results snapshot is final), deletes the user's `otp_challenge` rows by e-mail in the same transaction, answers 503 on a lock timeout, and removes the user from the users board at once while team and building boards are marked stale and rebuilt from the database on the next read. `MyDataExport` includes `sessions` (refresh-token metadata, never the hash), `receipts` and `user.is_admin`. |
 | `WS /v1/ws` | Live events | Authenticated on connect |
 
 WebSocket events (ours): `building_flipped {building_id, from_team, to_team, at}`, `season_state {paused, ends_at}`.
@@ -357,7 +358,7 @@ Shared operating model (PDF, host changed by us from Oracle to Azure): one team-
 - Docker Engine and Compose v2. Four networks: `edge` (only Caddy), `app` (API and workers), `data` (Postgres and Valkey, `internal: true`, no route to the internet), `monitoring` (exporters). Staging is, for now, the same compose project as production on the one VM (decision 2026-10-31, `docs/runbook.md` section 12); a separate staging project or VM comes back if the credit allows.
 - Encryption at rest: database and data live on a separate encrypted cloud disk (Azure managed disk with platform-managed or customer keys). The PDF used LUKS because the host was a bare VM; the cloud disk encryption replaces it. Backups are encrypted independently.
 
-Containers: `caddy`, `api` (two replicas), `worker` (Celery), `scheduler` (Celery beat), `admin` (SQLAdmin), `postgres`, `valkey`, plus the monitoring stack (Prometheus, Grafana, Loki, Alloy, Alertmanager, node_exporter, cAdvisor, postgres_exporter). Only Caddy publishes ports. The admin panel is reachable only from team IPs (Caddy `remote_ip` matcher) and also requires an admin role in the JWT. Grafana is published through Caddy behind an IP allowlist plus basic auth.
+Containers: `caddy`, `api` (two replicas), `worker` (Celery), `scheduler` (Celery beat), `admin` (SQLAdmin), `postgres`, `valkey`, plus the monitoring stack (Prometheus, Grafana, Loki, Alloy, Alertmanager, node_exporter, cAdvisor, postgres_exporter). Only Caddy publishes ports. The admin panel is reachable only from team IPs (Caddy `remote_ip` matcher) and also requires the admin flag on the user (`user.is_admin`, set by SQL; panel login by e-mail code, 30-minute cookie; no JWT claim). Grafana is published through Caddy behind an IP allowlist plus basic auth.
 
 ### 7.2 Cloud provider: Azure (decided)
 
@@ -498,7 +499,7 @@ The team implements authentication; libraries are used only for cryptographic pr
 
 ### 7.11 Security checklist
 
-Input validation at the API boundary (Pydantic v2 strict). Parameterised SQL only. Rate limiting at two layers (Caddy per IP, plus a Valkey token bucket per user and endpoint). CORS limited to the team's own web origins. Dependency scanning in CI. Least-privilege database roles. GDPR basics: privacy notice, data export and account deletion endpoints, documented retention periods.
+Input validation at the API boundary (Pydantic v2 strict). Parameterised SQL only. Rate limiting at two layers (Caddy per IP: 120 per minute per IP per path on `/v1/auth/otp`, `/v1/auth/verify` and `/v1/auth/refresh`, three zones, so refreshes cannot lock out sign-in behind the faculty NAT; plus a Valkey token bucket per user and endpoint). No CORS: the API serves the native app only and sends no CORS headers (W5-5). Dependency scanning in CI. Least-privilege database roles. GDPR basics: privacy notice, data export and account deletion endpoints, documented retention periods.
 
 ---
 
@@ -510,7 +511,7 @@ Input validation at the API boundary (Pydantic v2 strict). Parameterised SQL onl
 - Rate limiting: Caddy per-IP limits; a Valkey token bucket per user (at most 60 segment uploads per hour, and 200 stored rejections per hour); at most 600 verified steps per 10 minutes, counted in the database on both sides of `started_at`.
 - Health-adjacent data: activity data is personal data under GDPR. The privacy notice states purpose. Raw segments are kept for 12 months. Users can export or delete everything. Users under 18 are not accepted.
 - Safety by design: points never reward speed, only verified stair steps with a matching pressure change, with diminishing returns per hour, so the game never encourages running on stairs.
-- Admin panel: team IPs only plus admin role in the JWT.
+- Admin panel: team IPs only plus the admin flag on the user (no JWT claim).
 - Aggregated insights (future B2B): building-level only, published when at least 20 users contribute, never individual data.
 
 ---
@@ -683,10 +684,10 @@ Goal: feature complete and operable.
 - Classifier tuning pass 2. Thresholds move into a structure that the server `config` table can override via `GET /v1/config`.
 
 **Ionut**
-- Admin panel (SQLAdmin, IP-allowlisted through Caddy `remote_ip`, admin JWT role): edit building footprints (GeoJSON), create seasons, assign teams, review and resolve fraud flags, "season paused" switch.
+- Admin panel (SQLAdmin, IP-allowlisted through Caddy `remote_ip`, admin flag on the user, no JWT claim): edit building footprints (GeoJSON), create seasons, assign teams, review and resolve fraud flags, "season paused" switch.
 - Versioned classifier-threshold `config` table and `GET /v1/config`.
 - Battery measurement runs (moved from Cristea): drain per hour over 3 hours, service on vs off, on both devices, using Cristea's build with the service toggle. Record in `/docs/evaluation.md`.
-- Season close transaction with results snapshot. Celery scheduled jobs: season rollover, partition creation, digests.
+- Season close transaction with results snapshot. Celery scheduled jobs: season rollover (closes ended seasons only; an admin creates the next), partition creation. Digests are cut from Week 5.
 - `GET /v1/me/export` and `DELETE /v1/me` (cascade). Retention job that drops partitions older than 12 months and calls `segments.repository.purge_rejected` (rejected `segment_receipt` rows and resolved `fraud_flag` rows older than 30 days, unresolved flags older than 365 days; verified receipts stay).
 - Caddy rate limits. Security review: CORS, validation bounds, secrets, dependency scan, Trivy gate.
 - Monitoring: Prometheus, Grafana, Loki + Alloy, Alertmanager to Discord, the custom metrics in 7.8, and one Grafana dashboard for the demo.
