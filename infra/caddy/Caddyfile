@@ -43,13 +43,30 @@
 	respond @internal 404
 
 	# Per-IP limit on the unauthenticated auth paths only (decision Q13, 2026-11-28). Players on
-	# the faculty Wi-Fi share one NAT address, so 120/min is for the whole faculty; authenticated
-	# paths have per-user Valkey buckets in the API instead. Over the limit: 429 + Retry-After.
+	# the faculty Wi-Fi share one NAT address, so 120/min per path is for the whole faculty;
+	# authenticated paths have per-user Valkey buckets in the API instead. One zone per path
+	# (decided 2026-11-29). Over the limit: 429 + Retry-After.
 	# Needs the custom image (infra/caddy/Dockerfile); the stock caddy:2 refuses this file.
 	rate_limit {
-		zone auth_per_ip {
+		zone auth_otp_per_ip {
 			match {
-				path /v1/auth/otp /v1/auth/verify /v1/auth/refresh
+				path /v1/auth/otp
+			}
+			key {remote_host}
+			events 120
+			window 1m
+		}
+		zone auth_verify_per_ip {
+			match {
+				path /v1/auth/verify
+			}
+			key {remote_host}
+			events 120
+			window 1m
+		}
+		zone auth_refresh_per_ip {
+			match {
+				path /v1/auth/refresh
 			}
 			key {remote_host}
 			events 120
