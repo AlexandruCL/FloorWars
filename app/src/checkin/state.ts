@@ -11,6 +11,7 @@ export type ErrorKind =
   | 'denied'
   | 'unavailable'
   | 'locked'
+  | 'gone'
   | 'failed';
 
 export type Phase =
@@ -42,7 +43,7 @@ export function errorKind(e: unknown, method: Method): ErrorKind {
   if (typeof type === 'string' && type in BY_PROBLEM_TYPE) {
     const kind = BY_PROBLEM_TYPE[type];
     // A picked building that is gone: no code was scanned, so "not accepted" would mislead.
-    return method === 'pick' && kind === 'rejected' ? 'failed' : kind;
+    return method === 'pick' && kind === 'rejected' ? 'gone' : kind;
   }
   // A 403 without a known type: the contract only says the token was refused.
   if (e.status === 403 && method === 'qr') {
@@ -118,9 +119,11 @@ export function errorMessage(kind: ErrorKind): string {
     case 'rejected':
       return 'This code was not accepted. Scan the code at the building entrance.';
     case 'denied':
-      return 'Camera access is off. Allow it in Settings.';
+      return 'Camera access is off. Allow it in settings.';
     case 'unavailable':
       return 'Scanning is not available right now. Pick a building instead.';
+    case 'gone':
+      return 'This building is no longer in the game. Pick another one.';
     default:
       return 'Could not check in. Check your connection, wait a moment, and try again.';
   }

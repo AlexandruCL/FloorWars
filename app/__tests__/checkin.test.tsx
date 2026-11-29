@@ -99,9 +99,9 @@ describe('errorKind', () => {
   ])('problem %s -> %s', (slug, kind) => {
     expect(errorKind(problem(slug), 'qr')).toBe(kind);
   });
-  test('pick: locked is locked, an unknown building is a plain failure', () => {
+  test('pick: locked is locked, an unknown building is gone', () => {
     expect(errorKind(problem('building-locked'), 'pick')).toBe('locked');
-    expect(errorKind(problem('building-unknown'), 'pick')).toBe('failed');
+    expect(errorKind(problem('building-unknown'), 'pick')).toBe('gone');
   });
   test('503 qr-unavailable -> unavailable', () => {
     const e = new ApiError(503, {
@@ -172,16 +172,19 @@ describe('copy', () => {
     'denied',
     'unavailable',
     'locked',
+    'gone',
     'failed',
   ];
   test.each(kinds)('%s names a next step and never location', kind => {
     expect(errorMessage(kind)).toMatch(
-      /scan|pick a building|try again|Settings/i,
+      /scan|pick a building|pick another|try again|settings/i,
     );
     expect(errorMessage(kind)).not.toMatch(/location/i);
   });
-  test('denied names the camera', () => {
-    expect(errorMessage('denied')).toMatch(/Camera/);
+  test('denied names the camera and settings', () => {
+    expect(errorMessage('denied')).toBe(
+      'Camera access is off. Allow it in settings.',
+    );
   });
 });
 
@@ -372,7 +375,7 @@ describe('CheckinScreen', () => {
     await open(deps({ requestCameraPermission: async () => false }));
     await fireEvent.press(screen.getByText('Scan entrance code'));
     expect(await screen.findByText(/Camera access is off/)).toBeTruthy();
-    expect(screen.getByText('Open Settings')).toBeTruthy();
+    expect(screen.getByText('Open settings')).toBeTruthy();
     expect(screen.getByText('Pick a building')).toBeTruthy();
   });
 
@@ -502,6 +505,27 @@ describe('CheckinScreen', () => {
       expect(screen.getByText('Check in to Library?')).toBeTruthy();
       expect(native.setActiveCheckin).not.toHaveBeenCalled();
       expect(nav.navigate).not.toHaveBeenCalled();
+    });
+
+    test('a picked building that left the game: back on a fresh list with the message', async () => {
+      server(() => {
+        throw problem('building-unknown');
+      });
+      await open();
+      await pick('Library');
+      const reads = () =>
+        apiMock.mock.calls.filter(c => c[1] === '/buildings').length;
+      const before = reads();
+      await fireEvent.press(await screen.findByText('Check in here'));
+      expect(
+        await screen.findByText(
+          'This building is no longer in the game. Pick another one.',
+        ),
+      ).toBeTruthy();
+      expect(screen.queryByText('Check in to Library?')).toBeNull();
+      expect(await screen.findByLabelText(/^Building X/)).toBeTruthy();
+      expect(reads()).toBeGreaterThan(before);
+      expect(native.setActiveCheckin).not.toHaveBeenCalled();
     });
 
     test('offline submit says so', async () => {

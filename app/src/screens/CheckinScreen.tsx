@@ -163,7 +163,7 @@ export function CheckinScreen({ navigation, deps = deviceLibs }: Props) {
           <ErrorText message={failureText(phase.kind, phase.unlockMs)} />
           {phase.kind === 'denied' && (
             <Button
-              title="Open Settings"
+              title="Open settings"
               onPress={() => Linking.openSettings()}
             />
           )}

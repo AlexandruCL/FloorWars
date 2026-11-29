@@ -42,9 +42,12 @@ export function PickCheckin({
   onDone: (checkin: Checkin) => void;
 }) {
   const [picked, setPicked] = useState<Building | null>(null);
+  // Set when the picked building left the game: back on the list, which reads it again.
+  const [gone, setGone] = useState<string | null>(null);
   const chosen = building ?? picked;
   const close = () => {
     setPicked(null);
+    setGone(null);
     onClose();
   };
   return (
@@ -63,19 +66,38 @@ export function PickCheckin({
             setPicked(null);
             onDone(c);
           }}
+          // Building's sheet has no list to go back to; it shows the message itself.
+          onGone={
+            building
+              ? undefined
+              : message => {
+                  setGone(message);
+                  setPicked(null);
+                }
+          }
         />
       ) : (
-        <PickList here={here} onPick={setPicked} />
+        <PickList
+          here={here}
+          notice={gone}
+          onPick={b => {
+            setGone(null);
+            setPicked(b);
+          }}
+        />
       )}
     </Sheet>
   );
 }
 
+// Mounting reads GET /buildings again (useRead), so a list shown after a refused pick is fresh.
 function PickList({
   here,
+  notice,
   onPick,
 }: {
   here: ActiveCheckin | null;
+  notice: string | null;
   onPick: (b: Building) => void;
 }) {
   const { height } = useWindowDimensions();
@@ -85,6 +107,7 @@ function PickList({
       style={{ maxHeight: height * 0.6 }}
       refreshControl={pullToRefresh(buildings)}
     >
+      <ErrorText message={notice} />
       <ReadState read={buildings} />
       {buildings.data && list.length === 0 && (
         <Body>No buildings are set up for this season yet.</Body>
@@ -108,11 +131,13 @@ function Confirm({
   here,
   onCancel,
   onDone,
+  onGone,
 }: {
   building: Building;
   here: ActiveCheckin | null;
   onCancel: () => void;
   onDone: (checkin: Checkin) => void;
+  onGone?: (message: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -145,12 +170,15 @@ function Confirm({
       await setActiveCheckin(checkin, building.name);
       onDone(checkin);
     } catch (e) {
-      setError(
-        failureText(
-          errorKind(e, 'pick'),
-          unlockFor(e, here?.switch_locked_until_ms),
-        ),
+      const kind = errorKind(e, 'pick');
+      const message = failureText(
+        kind,
+        unlockFor(e, here?.switch_locked_until_ms),
       );
+      if (kind === 'gone' && onGone) {
+        return onGone(message);
+      }
+      setError(message);
       setBusy(false);
     }
   };
