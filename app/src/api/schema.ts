@@ -192,9 +192,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Check in by signed QR token or geofence
+         * Check in by signed QR token, pick or geofence
          * @description Sets the building context for climbs. For QR the server verifies the token's HMAC and time window.
-         *     A check-in is valid for 90 minutes.
+         *     For pick the user chooses a building of GET /buildings and may climb anywhere.
+         *     A check-in is valid for 24 hours. Switching to a different building is refused for 24 hours after
+         *     the last switch, for every method (403 building-locked). Checking in again to the same building
+         *     is always allowed and renews the 24 hours.
          */
         post: operations["createCheckin"];
         delete?: never;
@@ -616,8 +619,8 @@ export interface components {
             season_id: number;
             team_id: number;
         };
-        /** @description QR or geofence check-in, chosen by method. */
-        CheckinRequest: components["schemas"]["QrCheckinRequest"] | components["schemas"]["GeofenceCheckinRequest"];
+        /** @description QR, pick or geofence check-in, chosen by method. */
+        CheckinRequest: components["schemas"]["QrCheckinRequest"] | components["schemas"]["PickCheckinRequest"] | components["schemas"]["GeofenceCheckinRequest"];
         QrCheckinRequest: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -626,6 +629,15 @@ export interface components {
             method: "qr";
             /** @description Inferred field name: the signed, expiring token read from the entrance QR code. The server checks its HMAC and time window. */
             qr_token: string;
+        };
+        PickCheckinRequest: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            method: "pick";
+            /** @description A building of GET /buildings, chosen by the user. */
+            building_id: number;
         };
         GeofenceCheckinRequest: {
             /**
@@ -645,17 +657,23 @@ export interface components {
             id: string;
             building_id: number;
             /** @enum {string} */
-            method: "qr" | "geofence";
+            method: "qr" | "geofence" | "pick";
             /**
              * Format: date-time
-             * @description Inferred: start of the 90-minute validity range (valid_during in the data model).
+             * @description Inferred: start of the 24-hour validity range (valid_during in the data model).
              */
             valid_from: string;
             /**
              * Format: date-time
-             * @description Inferred: end of the 90-minute validity range.
+             * @description Inferred: end of the 24-hour validity range.
              */
             valid_until: string;
+            /**
+             * Format: date-time
+             * @description The time from which the user may check in to a different building: the last building switch
+             *     plus 24 hours. In the past when no lock applies.
+             */
+            switch_locked_until: string;
         };
         /** @description One detected climb, as produced by the on-device segmenter. No raw sensor data. */
         Segment: components["schemas"]["SegmentFields"];
@@ -889,6 +907,16 @@ export interface components {
                 stairs_window_min_s: number;
                 /** @example 180 */
                 stairs_window_max_s: number;
+                /**
+                 * @description Smallest ascent a scored segment may have. Optional; the app keeps its default when missing.
+                 * @example 2
+                 */
+                min_ascent_m?: number;
+                /**
+                 * @description Largest ascent a scored segment may have. Optional; the app keeps its default when missing.
+                 * @example 120
+                 */
+                max_ascent_m?: number;
             } & {
                 [key: string]: unknown;
             };
@@ -1285,7 +1313,14 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description Inferred: QR token invalid or outside its time window, or the position is not inside any building footprint. */
+            /**
+             * @description The check-in is refused. Problem types:
+             *     - urn:floorwars:problem:building-unknown: the building does not exist (pick), or the QR
+             *       token or position does not match a building.
+             *     - urn:floorwars:problem:building-locked: the user switched building less than 24 hours ago.
+             *       The detail carries the unlock time (ISO 8601, UTC).
+             *     Inferred: a QR token that is invalid or outside its time window also answers 403.
+             */
             403: {
                 headers: {
                     [name: string]: unknown;

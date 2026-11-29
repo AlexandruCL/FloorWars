@@ -1,11 +1,18 @@
 openapi: 3.1.0
 info:
   title: FloorWars API
-  version: 0.10.0-draft
+  version: 0.11.0-draft
   description: |
     Approved by both members on 2026-10-21. Every later change is a PR reviewed by the other member.
 
     Changelog:
+    - 0.11.0-draft (2026-11-29, Cristea): remote check-in. POST /checkins gains the pick method
+      (PickCheckinRequest, building_id from GET /buildings). A check-in is valid for 24 hours. Switching
+      to a different building is refused for 24 hours after the last switch, for every method (403
+      building-locked); checking in again to the same building is always allowed and renews the
+      24 hours. Checkin.method gains pick, and Checkin gains switch_locked_until (required). The 403
+      of POST /checkins lists building-unknown and building-locked. ClassifierConfig.thresholds gains
+      the optional min_ascent_m and max_ascent_m.
     - 0.10.0-draft (2026-11-28): Season gains paused (optional boolean, missing means false), so a
       cold start can show the "season paused" banner without the socket. New GET /seasons/{id}/results
       (the snapshot taken when a season closes; 404 until then), for the season results screen.
@@ -304,10 +311,13 @@ paths:
     post:
       tags: [checkins]
       operationId: createCheckin
-      summary: Check in by signed QR token or geofence
+      summary: Check in by signed QR token, pick or geofence
       description: |
         Sets the building context for climbs. For QR the server verifies the token's HMAC and time window.
-        A check-in is valid for 90 minutes.
+        For pick the user chooses a building of GET /buildings and may climb anywhere.
+        A check-in is valid for 24 hours. Switching to a different building is refused for 24 hours after
+        the last switch, for every method (403 building-locked). Checking in again to the same building
+        is always allowed and renews the 24 hours.
       requestBody:
         required: true
         content:
@@ -321,7 +331,13 @@ paths:
               schema: { $ref: '#/components/schemas/Checkin' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403':
-          description: 'Inferred: QR token invalid or outside its time window, or the position is not inside any building footprint.'
+          description: |
+            The check-in is refused. Problem types:
+            - urn:floorwars:problem:building-unknown: the building does not exist (pick), or the QR
+              token or position does not match a building.
+            - urn:floorwars:problem:building-locked: the user switched building less than 24 hours ago.
+              The detail carries the unlock time (ISO 8601, UTC).
+            Inferred: a QR token that is invalid or outside its time window also answers 403.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
@@ -926,14 +942,16 @@ components:
         team_id: { type: integer, minimum: 1 }
 
     CheckinRequest:
-      description: QR or geofence check-in, chosen by method.
+      description: QR, pick or geofence check-in, chosen by method.
       oneOf:
         - $ref: '#/components/schemas/QrCheckinRequest'
+        - $ref: '#/components/schemas/PickCheckinRequest'
         - $ref: '#/components/schemas/GeofenceCheckinRequest'
       discriminator:
         propertyName: method
         mapping:
           qr: '#/components/schemas/QrCheckinRequest'
+          pick: '#/components/schemas/PickCheckinRequest'
           geofence: '#/components/schemas/GeofenceCheckinRequest'
 
     QrCheckinRequest:
@@ -944,6 +962,18 @@ components:
         qr_token:
           type: string
           description: 'Inferred field name: the signed, expiring token read from the entrance QR code. The server checks its HMAC and time window.'
+      additionalProperties: false
+
+    PickCheckinRequest:
+      type: object
+      required: [method, building_id]
+      properties:
+        method: { type: string, const: pick }
+        building_id:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          description: A building of GET /buildings, chosen by the user.
       additionalProperties: false
 
     GeofenceCheckinRequest:
@@ -969,19 +999,25 @@ components:
 
     Checkin:
       type: object
-      required: [id, building_id, method, valid_from, valid_until]
+      required: [id, building_id, method, valid_from, valid_until, switch_locked_until]
       properties:
         id: { type: string, format: uuid }
         building_id: { type: integer, minimum: 1 }
-        method: { type: string, enum: [qr, geofence] }
+        method: { type: string, enum: [qr, geofence, pick] }
         valid_from:
           type: string
           format: date-time
-          description: 'Inferred: start of the 90-minute validity range (valid_during in the data model).'
+          description: 'Inferred: start of the 24-hour validity range (valid_during in the data model).'
         valid_until:
           type: string
           format: date-time
-          description: 'Inferred: end of the 90-minute validity range.'
+          description: 'Inferred: end of the 24-hour validity range.'
+        switch_locked_until:
+          type: string
+          format: date-time
+          description: |
+            The time from which the user may check in to a different building: the last building switch
+            plus 24 hours. In the past when no lock applies.
 
     Segment:
       description: One detected climb, as produced by the on-device segmenter. No raw sensor data.
@@ -1388,6 +1424,8 @@ components:
             elevator_steps_per_m_max: { type: number, examples: [1] }
             stairs_window_min_s: { type: number, examples: [5] }
             stairs_window_max_s: { type: number, examples: [180] }
+            min_ascent_m: { type: number, examples: [2], description: Smallest ascent a scored segment may have. Optional; the app keeps its default when missing. }
+            max_ascent_m: { type: number, examples: [120], description: Largest ascent a scored segment may have. Optional; the app keeps its default when missing. }
           additionalProperties: true
 
     BuildingFlippedEvent:
