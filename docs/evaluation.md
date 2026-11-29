@@ -127,3 +127,7 @@ Each threshold change, with the evidence for it. A proposed change is not in the
 | 2026-11-02 | `MIN_STAIRS_PRECISION` (`TraceReplayTest.kt`) | none | 0.9 | Applied | New CI gate. One false STAIRS among 3 real stairs traces gives 0.75 or lower |
 | 2026-11-02 | `MIN_ELEVATOR_SPEED_MPS` (`Classifier.kt`) | 1.0 | about 0.5 | Proposed, not applied | Both real rides: 0.693 m/s (`elevator_up_hand_20261026T083914Z`) and 0.586 m/s (`elevator_up_pocket_20261029T121310Z`), 0 steps. Not applied: 2 rides, one lift, one phone (SM-S918B), and elevator vs OTHER changes no points. Both speeds also sit inside the stairs speed band (0.1–0.9 m/s), so only steps separate the two. Re-check with rides in another lift and on the SM-G985F |
 | 2026-11-02 | `MIN_ELEVATOR_SPEED_MPS` (`Classifier.kt`) | 1.0 | 0.5 (exclusive) | Applied in `d3e4951`, approved by Cristea on 2026-11-02 | The two real rides segment at 0.693 m/s (`elevator_up_hand_20261026T083914Z`) and 0.586 m/s (`elevator_up_pocket_20261029T121310Z`), 0 steps; both were OTHER at 1.0 and are ELEVATOR at 0.5. Still one lift and one phone |
+
+## Load test (Week 5)
+
+k6 (`tools/k6`) runs on the local stack only, 4.5 minutes per run, with tokens that last 15 minutes. Not run yet, so there are no numbers: throughput, p95 latency and error rate are pending.

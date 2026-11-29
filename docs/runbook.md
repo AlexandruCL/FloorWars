@@ -377,3 +377,59 @@ Not run yet. The Week 3 fixes (#69 to #71) are probably not live either (last kn
 
 Deallocate the VM when not working on it during development, delete unused disks, IPs and
 snapshots. Estimates are in `docs/cost.md`.
+
+## 15. Week 5: admin panel (Ionut, on the VM)
+
+Facts from `w5-admin` (branch `feat/w5-admin`); not yet run on the VM. The Week 4 deploy (section 14) comes first.
+
+1. Before the deploy, add `admin_session_key=<output of openssl rand -hex 32>` to a SOPS file in `infra/secrets`. `deploy.sh` reads every top-level compose secret, so it fails without it. `make-local-secrets.sh` writes it locally.
+2. In `infra/.env` on the VM (not committed) set `ADMIN_DOMAIN` and `ADMIN_ALLOWED_IPS` (space-separated CIDRs). The defaults are `admin.invalid` and `192.0.2.1/32`, which lets nobody in (403). Add an A record `admin.<domain>` to the VM IP (a DNS action for Ionut).
+3. Make an admin: the user signs in once in the app, then run `UPDATE "user" SET is_admin = true WHERE email = '<address>';`. Clearing the flag ends access at once.
+4. Rollback of `0008_w5_admin` drops `is_admin`, `paused`, `resolution_note` and `classifier_config` (threshold versions, admin flags and notes are lost).
+5. The two Caddy values default in compose (`${ADMIN_DOMAIN:-admin.invalid}`, `${ADMIN_ALLOWED_IPS:-192.0.2.1/32}`), because an empty value makes Caddy refuse the whole Caddyfile, API site included. Changing them needs `docker compose up -d caddy` (recreate), not `caddy reload`. Give the admin domain an A record only, no AAAA: `remote_ip` sees the real client only over IPv4 through Docker's port forward, so an IPv6 client would get 403 (fails closed, but looks like a bug).
+6. Local sign-in (local stack only, never on the VM, which uses ACS; checked against a test database, the local stack run is still pending). The `log` mail backend sends no code, so plant one. Sign in once through the app or tools, then from `infra/`:
+   - `docker compose -f docker-compose.yml -f compose.local.yml exec -T postgres psql -U postgres -d floorwars -c "UPDATE \"user\" SET is_admin = true WHERE email = '<email>'"`
+   - `docker compose -f docker-compose.yml -f compose.local.yml exec -T admin python - <email>` with this script on stdin:
+   ```python
+   import sys
+   from datetime import UTC, datetime, timedelta
+   from app.auth import otp, repository
+   from app.config import get_settings
+   from app.db.session import make_engine, make_sessionmaker
+   email, now = sys.argv[1], datetime.now(UTC)
+   with make_sessionmaker(make_engine(get_settings().database_url.get_secret_value()))() as db:
+       salt = otp.new_salt()
+       cid = repository.add_pending_challenge(db, email, otp.hash_code(salt, "123456"), salt, now + timedelta(minutes=10), now)
+       repository.activate_challenge(db, email, cid, now)
+       db.commit()
+   print("code 123456 planted")
+   ```
+   - Open `https://admin.localhost:8443/admin/` (accept Caddy's internal CA), enter the e-mail and code `123456`.
+
+Sections for backup, restore and rollback wait for `w5-ops-sec`; monitoring for `w5-ops-monitor`.
+
+## 16. Week 5: security, backups, restore drill and rollback rehearsal (Ionut, on the VM)
+
+Facts from `w5-ops-sec` (branch `feat/w5-ops-security`); none of it has run on the VM. The full step lists are in `infra/backup/README.md` on that branch; this section is the summary and the order.
+
+- **Setup, once:** an Azure storage account in a second allowed EU region (Standard, StorageV2, LRS, public blob access off, TLS 1.2) with a private container `floorwars-backup`; a cipher passphrase from `openssl rand -base64 48`, also kept in your password manager (the backups cannot be read without it); `sops infra/secrets/backup.enc.env` with `PGBACKREST_AZURE_KEY` and `PGBACKREST_CIPHER_PASS`; `BACKUP_AZURE_ACCOUNT` in `infra/.env` on the VM; deploy as usual, then straight away `stanza-create`, `check`, a first full with `infra/backup/backup.sh full`, install `floorwars-backup.cron` into `/etc/cron.d`, and `pgbackrest info`. The Week 5 deploy refuses to start without both secrets.
+- **Schedule and targets:** weekly full and daily differential from host cron; retention 3 fulls and 7 differentials; WAL archiving every 60 s at most (RPO about a minute, target 5 minutes); alert when the last success is older than 26 hours (it fires until the first backup succeeds).
+- **Restore drill:** `time sudo /srv/floorwars/repo/infra/backup/restore-drill.sh` restores into a throw-away container (1 GiB cap, no port) and never touches the live database; it prints files restored, WAL replayed and total seconds. RTO target under 3600 s. Paste the output, date and commit into the ops log below. Point in time: `restore-drill.sh --type=time "--target=<UTC time>"`.
+- **Real restore:** stop `api` and `postgres`, move the data directory aside, run `pgbackrest --stanza=floorwars restore` in a one-off container of the same image with the same mounts, start the stack. Rehearse with the drill first.
+- **Rollback rehearsal:** note `/srv/floorwars/current` and `last_good`; `time ssh deploy@<VM_IP> <sha of main>`; check `/healthz` and `tools/e2e/e2e_check.py`; `time ssh deploy@<VM_IP> rollback` (re-pins the previous API tag, runs no migrations); check; roll forward; record the three durations. A rollback does not roll back the Caddy and Postgres images (they follow `:main`; pin with `CADDY_TAG` and `POSTGRES_TAG` in `infra/.env`) or migrations.
+- **Downgrade note (0006_landing_scan):** downgrading it drops `landing_scan` but leaves the scan effects (points in `team_building_score`, `building_claim` owners, `game_event` rows). Restore from backup if a downgrade is ever needed.
+
+### Ops log
+
+Restore drill and rollback rehearsal results go here (date, commit, durations). Empty until Ionut runs them.
+
+## 17. Week 5: monitoring and the jobs worker (Ionut, on the VM)
+
+Facts from `w5-ops-monitor` (branch `feat/w5-monitoring`) and `w5-jobs` (branch `feat/w5-jobs`); not run on the VM. The step list for monitoring is `infra/monitoring/README.md` on its branch.
+
+- **Monitoring steps:** put `discord_webhook_url`, `grafana_admin_password`, `grafana_basic_hash` and `exporter_db_password` in `infra/secrets/monitoring.enc.env`; create the `floorwars_monitor` database role with `pg_monitor`; add a DNS A record `grafana.<domain>` and set `GRAFANA_DOMAIN` and `TEAM_IPS` (space-separated CIDRs) in `infra/.env`; send a test alert with `amtool`; sign up the external uptime monitor on `/healthz` (Q17). Secret file owners: alertmanager and postgres-exporter 65534, grafana 472, `grafana_basic_hash` root.
+- **Expect noise:** the "backup older than 26 h" alert also fires while the metric is missing, so Discord will complain until the first backup succeeds (section 16).
+- **Image pins:** the monitoring tags are pinned on the install day to the newest tag at least 14 days old (node-exporter 1.13.1 from 2026-12-03, cAdvisor 0.61.1 and postgres-exporter 0.21.1 from 2026-12-02).
+- **Worker:** the `worker` service (Celery with beat, concurrency 1) starts after the migrations and uses the existing `migration_database_url` secret; no new secret. Season close runs at `ends_at`, partitions daily at 03:00 UTC, retention daily at 03:30 UTC. Until it has run, `purge_rejected` can still be run by hand (see the 2026-11-08 README decision).
+- **Migration `0009_w5_jobs`:** expand-only, but adding `game_event.txid` rewrites that table once. Its downgrade drops `season_result`, `season.closed_at` and `game_event.txid`.
+- **Load test:** k6 is local only, never the VM; `tools/k6` is not run yet, so there are no numbers.
