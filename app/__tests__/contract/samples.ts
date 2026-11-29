@@ -77,6 +77,7 @@ export const checkinResponse: paths['/checkins']['post']['responses'][201]['cont
     method: 'qr',
     valid_from: '2026-11-02T10:00:00Z',
     valid_until: '2026-11-02T11:30:00Z',
+    switch_locked_until: '2026-11-02T10:00:00Z',
   };
 
 // POST /segments (the plan's example body, section 6)

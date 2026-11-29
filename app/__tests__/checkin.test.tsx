@@ -140,6 +140,7 @@ describe('copy', () => {
       method: 'qr' as const,
       valid_from: new Date(NOW).toISOString(),
       valid_until: new Date(NOW + 90 * 60000).toISOString(),
+      switch_locked_until: new Date(NOW).toISOString(),
     };
     expect(successText('Building X', c, NOW + 30000)).toBe(
       'Checked in: Building X, 90 min left',
