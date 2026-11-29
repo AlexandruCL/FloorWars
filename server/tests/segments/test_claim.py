@@ -16,7 +16,13 @@ from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session
 
 from app.segments import repository
-from app.segments.claim import ROLLING_POINTS_SQL, points_for, recompute_owner, rolling_points
+from app.segments.claim import (
+    ROLLING_POINTS_SQL,
+    lock_claims,
+    points_for,
+    recompute_owner,
+    rolling_points,
+)
 from app.segments.models import STATUS_REJECTED, STATUS_VERIFIED, Flip, SegmentRow
 from app.segments.rules import OWNERSHIP_WINDOW
 from tests.helpers import TEST_DB_URL
@@ -559,9 +565,10 @@ def test_many_concurrent_uploads_end_with_the_correct_owner(engine: Engine, aren
 
 def test_different_buildings_do_not_block_each_other(engine: Engine, arena: Arena) -> None:
     holder_done = threading.Event()
+    # Claim rows are per building. Flips (game_event inserts) do serialise on the feed lock, by
+    # design (Ionut 2026-11-29, tests/jobs/test_feed_xid.py), so the held side does not flip.
     with Session(engine) as held:
-        climb(held, arena, "AC", 40)
-        recompute_owner(held, arena.season_id, arena.building_id, arena.now)
+        lock_claims(held, [(arena.season_id, arena.building_id)])
 
         def other_building() -> None:
             with Session(engine) as db:
