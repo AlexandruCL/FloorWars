@@ -13,27 +13,21 @@ from sqlalchemy import (
     ColumnElement,
     Interval,
     and_,
-    cast,
     delete,
     exists,
-    extract,
     func,
     insert,
     literal,
     literal_column,
     or_,
     select,
-    true,
     tuple_,
-    union,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, TIMESTAMP, UUID
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, aliased
 
 from app.db.models import (
-    GEOGRAPHY,
-    Building,
     Checkin,
     ClimbSegment,
     Device,
@@ -50,7 +44,6 @@ from app.segments.rules import (
     IDENTICAL_ASCENT_M,
     IDENTICAL_DURATION_S,
     IDENTICAL_WINDOW,
-    MAX_WALK_SPEED_MPS,
     OVERLAP_TOLERANCE,
 )
 
@@ -546,67 +539,6 @@ def identical_segments(
             s.started_at.in_({at for _, at in keys}),
         )
     )
-    return {(row.id, row.started_at) for row in rows} & set(keys)
-
-
-def impossible_sequences(
-    db: Session, user_id: uuid.UUID, keys: Collection[tuple[uuid.UUID, datetime]]
-) -> set[tuple[uuid.UUID, datetime]]:
-    """Which of ``keys`` sit next to a verified segment of the user in another building with less
-    time between them than the walk at ``MAX_WALK_SPEED_MPS`` (footprint distance). Both sides of
-    ``started_at``: the nearest earlier and the nearest later segment, so the upload order does not
-    matter. Nearest neighbours suffice: if any pair is impossible, so is a pair of neighbours
-    (triangle inequality). The later side skips the batch's own rows, as one-by-one uploads would.
-    """
-    if not keys:
-        return set()
-    ids = {i for i, _ in keys}
-    s = _seg_s
-    here, there = aliased(Building, name="here"), aliased(Building, name="there")
-    second = literal_column("interval '1 second'", Interval)
-    queries = []
-    for later in (False, True):
-        o = aliased(ClimbSegment, name="o")
-        near = (
-            select(
-                o.started_at, (o.started_at + o.duration_s * second).label("ends_at"), o.building_id
-            )
-            .where(
-                o.user_id == s.user_id,
-                o.status == STATUS_VERIFIED,
-                *(
-                    [o.started_at > s.started_at, o.id.not_in(ids)]
-                    if later
-                    else [o.started_at < s.started_at]
-                ),
-            )
-            .order_by(o.started_at if later else o.started_at.desc())
-            .limit(1)
-            .lateral("near")
-        )
-        gap = (
-            near.c.started_at - (s.started_at + s.duration_s * second)
-            if later
-            else s.started_at - near.c.ends_at
-        )
-        distance = func.ST_Distance(
-            cast(here.footprint, GEOGRAPHY), cast(there.footprint, GEOGRAPHY)
-        )
-        queries.append(
-            select(s.id, s.started_at)
-            .select_from(s)
-            .join(near, true())
-            .join(here, here.id == s.building_id)
-            .join(there, there.id == near.c.building_id)
-            .where(
-                s.user_id == user_id,
-                s.id.in_(ids),
-                s.started_at.in_({at for _, at in keys}),
-                near.c.building_id != s.building_id,
-                extract("epoch", gap) * MAX_WALK_SPEED_MPS < distance,
-            )
-        )
-    rows = db.execute(union(*queries))
     return {(row.id, row.started_at) for row in rows} & set(keys)
 
 

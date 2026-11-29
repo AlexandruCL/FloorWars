@@ -1,4 +1,4 @@
-"""Check-in route: ``POST /v1/checkins`` (contract 0.4.0-draft, ``createCheckin``).
+"""Check-in route: ``POST /v1/checkins`` (contract 0.11.0-draft, ``createCheckin``).
 
 Thin handler: validation by the schemas below (contract ``CheckinRequest``, a ``oneOf`` chosen by
 ``method``), the flows in ``app.checkins.service``. Problem types: see that module.
@@ -38,15 +38,23 @@ class GeofenceCheckinRequest(_Body):
     accuracy_m: Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)] | None = None
 
 
-CheckinRequest = Annotated[QrCheckinRequest | GeofenceCheckinRequest, Field(discriminator="method")]
+class PickCheckinRequest(_Body):
+    method: Literal["pick"]
+    building_id: Annotated[int, Field(strict=True, ge=1, le=2**31 - 1)]
+
+
+CheckinRequest = Annotated[
+    QrCheckinRequest | PickCheckinRequest | GeofenceCheckinRequest, Field(discriminator="method")
+]
 
 
 class Checkin(BaseModel):
     id: uuid.UUID
     building_id: int = Field(ge=1)
-    method: Literal["qr", "geofence"]
+    method: Literal["qr", "geofence", "pick"]
     valid_from: datetime
     valid_until: datetime
+    switch_locked_until: datetime
 
 
 @router.post(
@@ -57,7 +65,9 @@ class Checkin(BaseModel):
         401: problem_doc("Missing, invalid or expired access token."),
         403: problem_doc(
             "QR code malformed, invalid, expired, not yet valid or for an unknown building; "
-            "or the location fix is inaccurate or not near any building."
+            "a picked building that does not exist; the location fix is inaccurate or not near "
+            "any building; or a switch to another building within 24 hours of the last switch "
+            "(building-locked, the detail ends with the unlock time)."
         ),
         422: problem_doc("The body does not match the schema."),
         503: problem_doc("QR check-in is not configured on this server."),
@@ -70,9 +80,11 @@ def create_checkin(
     db: DbSession,
     settings: AppSettings,
 ) -> Checkin:
-    """Check in by signed QR token or geofence. A check-in is valid for 90 minutes."""
+    """Check in by signed QR token, pick or geofence. A check-in is valid for 24 hours."""
     if isinstance(body, QrCheckinRequest):
         created = service.checkin_by_qr(db, settings, user.id, body.qr_token)
+    elif isinstance(body, PickCheckinRequest):
+        created = service.checkin_by_pick(db, settings, user.id, body.building_id)
     else:
         created = service.checkin_by_geofence(
             db, settings, user.id, body.latitude, body.longitude, body.accuracy_m
@@ -80,7 +92,8 @@ def create_checkin(
     return Checkin(
         id=created.id,
         building_id=created.building_id,
-        method="qr" if created.method == "qr" else "geofence",
+        method=created.method,
         valid_from=created.valid_from,
         valid_until=created.valid_until,
+        switch_locked_until=created.switch_locked_until,
     )

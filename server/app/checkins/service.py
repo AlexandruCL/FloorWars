@@ -1,16 +1,19 @@
-"""Check-in flows (plan 3.2): by signed entrance QR token or by geofence.
+"""Check-in flows (plan 3.2): by signed entrance QR token, by pick or by geofence.
 
 Each flow resolves the building first, then runs one transaction: lock the user row, read the
-database clock, end the user's active check-in at that instant, insert the new one for
-``[now, now + checkin_ttl_s)``, commit. The lock serialises the check-ins of one user; the
-exclusion constraint ``excl_checkin_user_overlap`` is the guarantee behind it.
+database clock, check the building-switch lock, end the user's active check-in at that instant,
+insert the new one for ``[now, now + checkin_ttl_s)``, commit. The lock serialises the check-ins
+of one user; the exclusion constraint ``excl_checkin_user_overlap`` is the guarantee behind it.
 
 Problem types (``type`` member), all 403 unless noted:
 
 - ``urn:floorwars:problem:qr-malformed``: not a well-formed token;
 - ``urn:floorwars:problem:qr-invalid``: wrong key or bad signature (deliberately one type);
 - ``urn:floorwars:problem:qr-expired``, ``urn:floorwars:problem:qr-not-yet-valid``;
-- ``urn:floorwars:problem:building-unknown``: a valid token for a building that does not exist;
+- ``urn:floorwars:problem:building-unknown``: a valid token or a pick for a building that does
+  not exist;
+- ``urn:floorwars:problem:building-locked``: a different building less than
+  ``building_switch_cooldown_s`` after the last switch; the detail ends with the unlock time;
 - ``urn:floorwars:problem:qr-unavailable`` (503): no ``FLOORWARS_QR_HMAC_KEY`` configured;
 - ``urn:floorwars:problem:location-inaccurate``, ``urn:floorwars:problem:outside-geofence``
   (``app.checkins.geofence``).
@@ -22,7 +25,8 @@ import logging
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from sqlalchemy.orm import Session
 
@@ -48,6 +52,9 @@ QR_INVALID = _P + "qr-invalid"
 QR_EXPIRED = _P + "qr-expired"
 QR_NOT_YET_VALID = _P + "qr-not-yet-valid"
 BUILDING_UNKNOWN = _P + "building-unknown"
+BUILDING_LOCKED = _P + "building-locked"
+
+Method = Literal["qr", "geofence", "pick"]
 QR_UNAVAILABLE = _P + "qr-unavailable"
 
 # Most specific first: (error class, problem type, detail).
@@ -64,9 +71,10 @@ _QR_PROBLEMS: tuple[tuple[type[QrTokenError], str, str], ...] = (
 class CreatedCheckin:
     id: uuid.UUID
     building_id: int
-    method: str
+    method: Method
     valid_from: datetime
     valid_until: datetime
+    switch_locked_until: datetime
 
 
 def _qr_problem(err: QrTokenError) -> ProblemError:
@@ -77,17 +85,29 @@ def _qr_problem(err: QrTokenError) -> ProblemError:
 
 
 def _record(
-    db: Session, settings: Settings, user_id: uuid.UUID, building_id: int, method: str
+    db: Session, settings: Settings, user_id: uuid.UUID, building_id: int, method: Method
 ) -> CreatedCheckin:
-    """One transaction: lock the user, end the active check-in, insert the new one, commit."""
+    """One transaction: lock the user, check the switch lock, end the active check-in, insert the
+    new one, commit."""
     if not repository.lock_user(db, user_id):
         db.rollback()
         raise unauthorized("Invalid or expired access token.")
     now = repository.db_clock(db)
+    cooldown = timedelta(seconds=settings.building_switch_cooldown_s)
+    last = repository.last_switch(db, user_id)
+    if last is not None and last[0] == building_id:
+        switched_at = last[1]
+    elif last is not None and now - last[1] < cooldown:
+        db.rollback()
+        unlock = (last[1] + cooldown).astimezone(UTC).isoformat()
+        logger.info("check-in locked", extra={"user_id": str(user_id), "building_id": building_id})
+        raise forbidden(f"You can switch building at {unlock}", type_=BUILDING_LOCKED)
+    else:
+        switched_at = now
     until = now + timedelta(seconds=settings.checkin_ttl_s)
     ended = repository.end_active_checkin(db, user_id, now)
     row = repository.add_checkin(db, user_id, building_id, method, now, until)
-    created = CreatedCheckin(row.id, building_id, method, now, until)
+    created = CreatedCheckin(row.id, building_id, method, now, until, switched_at + cooldown)
     db.commit()
     logger.info(
         "checked in",
@@ -119,6 +139,16 @@ def checkin_by_qr(
         db.rollback()
         raise forbidden("The QR code names an unknown building.", type_=BUILDING_UNKNOWN)
     return _record(db, settings, user_id, claims.building_id, "qr")
+
+
+def checkin_by_pick(
+    db: Session, settings: Settings, user_id: uuid.UUID, building_id: int
+) -> CreatedCheckin:
+    """Check in to a building the user picked from the list; no location involved."""
+    if not repository.building_exists(db, building_id):
+        db.rollback()
+        raise forbidden("The building does not exist.", type_=BUILDING_UNKNOWN)
+    return _record(db, settings, user_id, building_id, "pick")
 
 
 def checkin_by_geofence(
