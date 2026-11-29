@@ -102,7 +102,7 @@ Out of scope (PDF): indoor positioning of individual staircases, payments, chat,
 | Age | Users under 18 are not accepted. | PDF |
 | Accessibility | An accessible contribution mode (points for walking steps or for supporting actions). Copy never shames elevator use. | PDF mitigation, rules ours |
 | Safety | Safety copy in onboarding. No speed rewards. Hourly caps. | PDF |
-| Season close | One transaction snapshots final claims into a results table. | PDF |
+| Season close | One transaction snapshots final claims into a results table. | PDF Seasons close at `ends_at`; a late upload into a closed season is rejected `season_inactive`. |
 
 ---
 
@@ -160,7 +160,7 @@ PostgreSQL 18 + PostGIS       Valkey: ZINCRBY leaderboards, PUBLISH building_fli
   - Steps per metre of ascent: stair steps are 15 to 18 cm, so stairs give roughly 6 steps per metre. An elevator gives almost none.
 - Car rides on hills are excluded by GPS speed and the absence of steps.
 - Shaking the phone produces steps without ascent. Blowing on the sensor produces pressure spikes without steps.
-- **Points need a matching pressure change.** A segment scores only if its steps and its pressure change agree: stairs need both a rise in metres and steps at about 6 per metre. Steps with no ascent (shaking, flat walking) score nothing. Ascent with no steps (elevator, or a lift-like rise) scores nothing.
+- **Points need a matching pressure change.** A segment scores only if its steps and its pressure change agree: stairs need both a rise in metres and steps at about 6 per metre. Steps with no ascent (shaking, flat walking) score nothing. Ascent with no steps (elevator, or a lift-like rise) scores nothing. Classifier config examples follow these thresholds (elevator above 0.5 m/s, stairs at most 10 steps/m). Admin panel bounds (not the server's rules): speeds 0.01 to 5 m/s, steps per metre 0.1 to 20, windows 1 to 600 s, footprints inside longitude 20 to 30 and latitude 43.5 to 48.5.
 - Real traces so far (21, two Samsung phones, 2026-10-29): pressure arrives at about 25 Hz (SM-S918B) or 10 Hz (SM-G985F) at `SENSOR_DELAY_GAME`; step events can lag pressure by up to 240 ms; stairs gave 4.3 to 8.7 steps per metre (hand 4.3 to 6.8, pocket 6.7 to 8.7). Segmenter windows must be in seconds, not samples, and must tolerate out-of-order events.
 - Exact thresholds are tuned on labelled pilot data and on the synthetic and real traces (`docs/trace_format.md`). Precision and recall against hand-labelled climbs go into the final report.
 - Server-side checks repeat the plausibility rules, because a modified client cannot be trusted.
@@ -316,7 +316,7 @@ PDF-defined: `POST /v1/segments`, `GET /v1/buildings/{id}/standings` (was `/floo
 | `GET /v1/me/events` | Game events after a given id, of every season the user has joined | Notification fallback and WebSocket replay (7.2.1); ordered by id, paged |
 | `POST /v1/landing-scans` | Barometer-less fallback scan on a stair landing | Strict rate limit |
 | `GET /v1/config` | Classifier thresholds (versioned) | Revert in seconds without a deploy |
-| `GET /v1/me/export`, `DELETE /v1/me` | GDPR export and delete | Delete cascades; it must also delete the leaderboard markers `fw:lb:s{season}:built`, or the user stays on the boards for up to 1 h |
+| `GET /v1/me/export`, `DELETE /v1/me` | GDPR export and delete | Delete cascades; it must also delete the leaderboard markers `fw:lb:s{season}:built`, or the user stays on the boards for up to 1 h `DELETE /me` leaves closed seasons' scores and owners unchanged (the results snapshot is final), deletes the user's `otp_challenge` rows by e-mail in the same transaction, answers 503 on a lock timeout, and removes the user from the users board at once while team and building boards are marked stale and rebuilt from the database on the next read. `MyDataExport` includes `sessions` (refresh-token metadata, never the hash), `receipts` and `user.is_admin`. |
 | `WS /v1/ws` | Live events | Authenticated on connect |
 
 WebSocket events (ours): `building_flipped {building_id, from_team, to_team, at}`, `season_state {paused, ends_at}`.
@@ -498,7 +498,7 @@ The team implements authentication; libraries are used only for cryptographic pr
 
 ### 7.11 Security checklist
 
-Input validation at the API boundary (Pydantic v2 strict). Parameterised SQL only. Rate limiting at two layers (Caddy per IP, plus a Valkey token bucket per user and endpoint). No CORS: the API serves the native app only and sends no CORS headers (W5-5). Dependency scanning in CI. Least-privilege database roles. GDPR basics: privacy notice, data export and account deletion endpoints, documented retention periods.
+Input validation at the API boundary (Pydantic v2 strict). Parameterised SQL only. Rate limiting at two layers (Caddy per IP: 120 per minute per IP per path on `/v1/auth/otp`, `/v1/auth/verify` and `/v1/auth/refresh`, three zones, so refreshes cannot lock out sign-in behind the faculty NAT; plus a Valkey token bucket per user and endpoint). No CORS: the API serves the native app only and sends no CORS headers (W5-5). Dependency scanning in CI. Least-privilege database roles. GDPR basics: privacy notice, data export and account deletion endpoints, documented retention periods.
 
 ---
 

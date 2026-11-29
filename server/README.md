@@ -283,7 +283,7 @@ passwords or connection strings.
 
 ## Security pass (Week 5, branch `feat/w5-ops-security`)
 
-- Caddy rate limit: one zone, 120 requests per minute per IP, shared by `/v1/auth/otp`, `/v1/auth/verify` and `/v1/auth/refresh`; 429 with `Retry-After`. The faculty NAT counts as one client.
+- Caddy rate limit: 120 requests per minute per IP per path (three zones) on `/v1/auth/otp`, `/v1/auth/verify` and `/v1/auth/refresh`; 429 with `Retry-After`. The faculty NAT counts as one client.
 - No CORS middleware: a test asserts no `Access-Control-*` header (plan 7.11).
 - Every request input is bounded; `tests/test_security.py` walks the OpenAPI to check it. Segment numbers are unbounded on purpose (the server rules reject them per item); the `/me/segments` cursor is at most 256 characters.
 - CI: the Trivy gate fails on HIGH or CRITICAL findings that have a fix; `.trivyignore` holds the rest, each with a reason and a date. Dependabot runs weekly for uv, npm, github-actions and docker.
