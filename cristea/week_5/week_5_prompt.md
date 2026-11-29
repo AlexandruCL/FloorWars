@@ -335,6 +335,9 @@ After each checklist item, post one line: `W5-n done | verify: <command> → <su
   - 2026-11-29, export: the body is still saved unchanged, not parsed, although `MyDataExport` is now a named schema.
   - 2026-11-29, merge order (agreed with Ionut): Ionut's Week 5 PRs merge first (#97 to #102 merged that day); Cristea's branches start from `main` after them. The remote check-in migration is `0010`, after `0009_w5_jobs`; removing `impossible_sequence` resolves conflicts with Ionut's changes in `segments/rules.py` and `service.py` and keeps his behaviour.
   - 2026-11-29, `ClassifierConfig` names: the eight names already in the contract stay; the app maps them to the Kotlin constants (W5-3 mapping). Cristea approved #97.
+  - 2026-11-29, W5-8 export: the file is deleted through a new native `deleteCacheFile(path)` (app cache only), no new dependency; a 429 shows "You can export 3 times an hour. Try again later."; the parsed and re-stringified body is accepted as "unchanged".
+  - 2026-11-29, W5-6: the Export row and the Delete sheet use "Can't reach the server. Check your connection and try again." and "Something went wrong. Try again." (nothing to pull there); "Open Settings" becomes "Open settings" after the check-in branch merges.
+  - 2026-11-29, W5-7 and W5-8 text: the How it works elevator sentence "Taking the elevator is fine. FloorWars counts stair climbs. If you can't use stairs, turn on "I can't use stairs" on the You tab and scan the stair stickers instead." and the privacy notice are approved; the notice's contact is the GitHub issues page.
 - **Phone checks for Cristea:** only items you could not run here.
 - **Surprises from the integration check:** field names, time zones, auth edges.
 
