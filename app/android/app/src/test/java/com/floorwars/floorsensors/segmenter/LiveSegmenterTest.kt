@@ -257,7 +257,7 @@ class LiveSegmenterTest {
         with(LiveSegmenterParams) {
             assertTrue(
                 WINDOW_S >=
-                    ClassifierThresholds.MAX_STAIRS_WINDOW_S + CLOSE_S + EDGE_S
+                    ClassifierThresholds.DEFAULT.maxStairsWindowS + CLOSE_S + EDGE_S
             )
         }
     }

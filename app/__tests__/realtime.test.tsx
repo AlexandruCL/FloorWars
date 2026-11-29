@@ -187,6 +187,17 @@ describe('backgroundSyncTask', () => {
     expect(native.configureRealtime).toHaveBeenCalled();
   });
 
+  test('the 15-minute job passes the GET /config body to the native thresholds', async () => {
+    const config = { version: 'rules-1', thresholds: { min_ascent_m: 2 } };
+    api.mockImplementation(async (_m: string, path: string) =>
+      path === '/config' ? config : page0(),
+    );
+    await backgroundSyncTask();
+    expect(native.setClassifierThresholds).toHaveBeenCalledWith(
+      JSON.stringify(config),
+    );
+  });
+
   test('a poll failure leaves the sync result unchanged', async () => {
     const segment = { id: 's1' };
     native.getPending
@@ -199,8 +210,13 @@ describe('backgroundSyncTask', () => {
       throw new ApiError(503, undefined);
     });
     await expect(backgroundSyncTask()).resolves.toBeUndefined();
-    // The poll runs after the segment sync.
-    expect(api.mock.calls.map(c => c[1])).toEqual(['/segments', '/me/events']);
+    // The poll runs after the segment sync, the thresholds refresh last.
+    expect(api.mock.calls.map(c => c[1])).toEqual([
+      '/segments',
+      '/me/events',
+      '/config',
+    ]);
+    expect(native.setClassifierThresholds).not.toHaveBeenCalled();
     expect(getSyncState().last).toMatchObject({
       outcome: 'synced',
       synced: 1,

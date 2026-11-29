@@ -12,7 +12,7 @@ import org.junit.Test
 // Reads only; never writes to fixtures/ or traces/.
 class TraceReplayTest {
     // segments: one "VERDICT ascent duration speed steps" entry per segment, printed for misses.
-    private class Result(
+    private data class Result(
         val file: String,
         val label: String,
         val predicted: SegmentClass,
@@ -37,7 +37,7 @@ class TraceReplayTest {
     }
 
     // dir is relative to the repo root; Gradle runs unit tests from app/android/app.
-    private fun replay(dir: String): List<Result> {
+    private fun replay(dir: String, classifier: Classifier = Classifier()): List<Result> {
         val folder = File("../../../$dir")
         // file,label,placement,device,floor_range,notes; only notes may hold a quoted comma, and it comes last.
         val rows = folder.resolve("labels.csv").readLines().drop(1).filter { it.isNotBlank() }
@@ -50,7 +50,6 @@ class TraceReplayTest {
         assertEquals("$dir: CSV files vs labels.csv rows", rows.keys, files.map { it.name }.toSet())
 
         val segmenter = Segmenter()
-        val classifier = Classifier()
         return files.map { file ->
             val trace = TraceCsv.read(file.readLines())
             val row = rows.getValue(file.name)
@@ -129,6 +128,18 @@ class TraceReplayTest {
             "traces/: STAIRS precision $hits/${stairs.size} is below $MIN_STAIRS_PRECISION",
             hits.toDouble() / stairs.size >= MIN_STAIRS_PRECISION
         )
+    }
+
+    @Test
+    fun aConfigEqualToTheDefaultsGivesIdenticalResults() {
+        // Tuning pass 2: the /config path must not move a single verdict when the numbers are equal.
+        val equal =
+            Classifier(ClassifierThresholds.fromConfig(ClassifierThresholdsTest.DEFAULT_CONFIG))
+        for (dir in listOf("traces", "fixtures/synthetic")) {
+            val overridden = replay(dir, equal)
+            printMatrix("$dir with an equal /config override", overridden)
+            assertEquals(dir, replay(dir), overridden)
+        }
     }
 
     companion object {

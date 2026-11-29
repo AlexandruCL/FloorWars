@@ -9,6 +9,7 @@ import {
   deps,
   getSyncState,
   idempotencyKey,
+  refreshClassifierConfig,
   resetSync,
   resetSyncForTests,
   setFlipHandler,
@@ -314,4 +315,41 @@ test('resetSync clears a stuck state and a wait-until time', async () => {
   api.mockImplementation(echoAll);
   expect((await syncNow()).last?.outcome).toBe('synced');
   expect(left()).toBe(0);
+});
+
+describe('refreshClassifierConfig', () => {
+  const config = {
+    version: 'rules-1',
+    thresholds: {
+      stairs_vert_speed_min_mps: 0.1,
+      stairs_vert_speed_max_mps: 0.9,
+      elevator_vert_speed_min_mps: 0.5,
+      stairs_steps_per_m_min: 4,
+      stairs_steps_per_m_max: 10,
+      elevator_steps_per_m_max: 1,
+      stairs_window_min_s: 5,
+      stairs_window_max_s: 180,
+      min_ascent_m: 2,
+      max_ascent_m: 120,
+    },
+  };
+
+  test('passes the GET /config body to the native thresholds', async () => {
+    api.mockResolvedValue(config);
+    await refreshClassifierConfig();
+    expect(api).toHaveBeenCalledWith('get', '/config');
+    expect(native.setClassifierThresholds).toHaveBeenCalledWith(
+      JSON.stringify(config),
+    );
+  });
+
+  test.each([
+    ['a 5xx', new ApiError(503, undefined)],
+    ['a 401 after the refresh', new ApiError(401, undefined)],
+    ['a network error', new TypeError('Network request failed')],
+  ])('%s keeps the stored thresholds', async (_name, error) => {
+    api.mockRejectedValue(error);
+    await expect(refreshClassifierConfig()).resolves.toBeUndefined();
+    expect(native.setClassifierThresholds).not.toHaveBeenCalled();
+  });
 });

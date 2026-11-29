@@ -133,7 +133,8 @@ class FloorSensorsService :
                     outboxNotifying,
                     sessionOffsetMs,
                     hasBarometer,
-                    newHistory::at
+                    newHistory::at,
+                    ClassifierThresholdsStore.load(this)
                 ).also { lastDetector = it }
             }
         }

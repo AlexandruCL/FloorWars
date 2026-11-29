@@ -38,6 +38,9 @@ test('stopping the triggers (a sign-out) clears a stuck sync state', async () =>
   await jest.requireActual('react').act(async () => {});
   await new Promise<void>(resolve => setImmediate(() => resolve()));
   expect(getSyncState().stuck).not.toBeNull();
+  // App start also asks for the thresholds; the 403 keeps the stored ones.
+  expect(api).toHaveBeenCalledWith('get', '/config');
+  expect(native.setClassifierThresholds).not.toHaveBeenCalled();
   stop();
   expect(getSyncState().stuck).toBeNull();
 });

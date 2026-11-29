@@ -15,44 +15,27 @@ enum class Verdict(val segmentClass: SegmentClass) {
     NO_MATCH(SegmentClass.OTHER) // outside both the stairs and the elevator rows of plan 3.3
 }
 
-// Starting thresholds from the plan 3.3 table; all tune in W2-4 on real traces. Steps per
-// metre and minimum ascent live in ScoringThresholds and reach stairs via pressureStepsMatch.
-object ClassifierThresholds {
-    const val MIN_STAIRS_SPEED_MPS = 0.1 // inclusive
-    const val MAX_STAIRS_SPEED_MPS = 0.9 // inclusive
-    const val MIN_STAIRS_WINDOW_S = 5.0 // inclusive
-    const val MAX_STAIRS_WINDOW_S = 180.0 // inclusive
-
-    // Exclusive. Was 1.0, which missed both real rides at 0.586 and 0.693 m/s (docs/evaluation.md).
-    const val MIN_ELEVATOR_SPEED_MPS = 0.5
-    const val MAX_ELEVATOR_STEPS_PER_M = 1.0 // exclusive: "below 1", as validator check 9
-
-    // Not in the 3.3 table: a no-step rise shorter than any stairs window is a blow bump, not a lift.
-    const val MAX_BLOW_WINDOW_S = MIN_STAIRS_WINDOW_S // exclusive
-
-    // Steps over less than this ascent are a shake; equals the validator's FLAT_MAX_ASCENT_M.
-    const val MIN_SHAKE_FREE_ASCENT_M = ScoringThresholds.MIN_ASCENT_M
-}
-
-// Sent as classifier_version; the thresholds above are compiled in, so they share one version.
+// Sent as classifier_version. A /config threshold override keeps it: the rules do not change.
 const val CLASSIFIER_VERSION = "rules-1"
 
 // The rules give no probability and only STAIRS segments are stored, so stair_prob is fixed.
 const val RULES_STAIR_PROB = 1.0
 
-class Classifier {
+class Classifier(val thresholds: ClassifierThresholds = ClassifierThresholds.DEFAULT) {
     fun classify(segment: Segment): SegmentClass = verdict(segment).segmentClass
 
-    fun verdict(segment: Segment): Verdict = with(ClassifierThresholds) {
+    // The pressure-steps match is recomputed here, so an override of the steps-per-metre or
+    // ascent bounds applies; the segmenter's own flag always uses the defaults.
+    fun verdict(segment: Segment): Verdict = with(thresholds) {
         val s = segment
         when {
-            s.steps > 0 && s.ascentM < MIN_SHAKE_FREE_ASCENT_M -> Verdict.SHAKE
-            s.steps == 0 && s.durationS < MAX_BLOW_WINDOW_S -> Verdict.BLOW
-            s.pressureStepsMatch &&
-                s.vertSpeedMps in MIN_STAIRS_SPEED_MPS..MAX_STAIRS_SPEED_MPS &&
-                s.durationS in MIN_STAIRS_WINDOW_S..MAX_STAIRS_WINDOW_S -> Verdict.STAIRS
-            s.vertSpeedMps > MIN_ELEVATOR_SPEED_MPS &&
-                s.stepsPerM < MAX_ELEVATOR_STEPS_PER_M -> Verdict.ELEVATOR
+            s.steps > 0 && s.ascentM < minShakeFreeAscentM -> Verdict.SHAKE
+            s.steps == 0 && s.durationS < maxBlowWindowS -> Verdict.BLOW
+            stepsScored(s.steps, s.ascentM, thresholds) > 0 &&
+                s.vertSpeedMps in minStairsSpeedMps..maxStairsSpeedMps &&
+                s.durationS in minStairsWindowS..maxStairsWindowS -> Verdict.STAIRS
+            s.vertSpeedMps > minElevatorSpeedMps &&
+                s.stepsPerM < maxElevatorStepsPerM -> Verdict.ELEVATOR
             else -> Verdict.NO_MATCH
         }
     }

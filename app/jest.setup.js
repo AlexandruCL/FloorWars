@@ -67,6 +67,7 @@ jest.mock('./src/native/NativeFloorSensors', () => ({
     deliverPolledEvents: jest.fn(),
     getLastEventId: jest.fn(() => Promise.resolve(0)),
     clearRealtime: jest.fn(),
+    setClassifierThresholds: jest.fn(),
     onGameEvent: jest.fn(() => ({ remove: jest.fn() })),
     onRealtimeState: jest.fn(() => ({ remove: jest.fn() })),
   },

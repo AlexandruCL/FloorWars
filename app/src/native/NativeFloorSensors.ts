@@ -83,6 +83,8 @@ export interface Spec extends TurboModule {
   clearRealtime(): void; // sign-out: forget socket, token, team, names, last id; w4-realtime
   readonly onGameEvent: CodegenTypes.EventEmitter<GameEventJson>; // w4-realtime
   readonly onRealtimeState: CodegenTypes.EventEmitter<RealtimeState>; // w4-realtime
+  // The ClassifierConfig body of GET /config as JSON; stored and applied natively. w5-tuning
+  setClassifierThresholds(json: string): void;
 }
 
 export default TurboModuleRegistry.getEnforcing<Spec>('FloorSensors');

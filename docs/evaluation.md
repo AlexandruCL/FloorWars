@@ -4,7 +4,7 @@ Results of the segmenter and rules classifier on recorded traces (plan section 1
 
 ## Confusion matrix
 
-How to produce it: `cd app/android && ./gradlew test`. `TraceReplayTest` (`app/android/app/src/test/java/com/floorwars/floorsensors/classifier/TraceReplayTest.kt`) runs `Segmenter` and `Classifier` on every CSV in `fixtures/synthetic/` and `traces/`, and prints one matrix per folder with per-class precision and recall, then one `miss` line per misclassified trace with its segments. It only reads those folders.
+How to produce it: `cd app/android && ./gradlew test`. `TraceReplayTest` (`app/android/app/src/test/java/com/floorwars/floorsensors/classifier/TraceReplayTest.kt`) runs `Segmenter` and `Classifier` on every CSV in `fixtures/synthetic/` and `traces/`, and prints one matrix per folder with per-class precision and recall, then one `miss` line per misclassified trace with its segments. A second test prints the same matrices with a `/config` override equal to the defaults and fails if any verdict differs (tuning pass 2). It only reads those folders.
 
 Rules used for each trace:
 
@@ -89,6 +89,50 @@ OTHER           1.00 (16/16)    1.00 (16/16)
 ```
 
 Threshold changes: no change. No trace is misclassified, so no threshold has a trace to motivate it; the before and after numbers are the matrices above. `MIN_STAIRS_PRECISION` stays 0.9 and `realTraces` passes. The thin-set caveat in the Baseline section still holds: 3 `stairs_up` and 2 `elevator_up` traces, both rides on one phone, and no `stairs_up` in a bag.
+
+## Tuning pass 2 (2026-11-29)
+
+Pass 2 ran on the same files as pass 1 by Cristea's decision (2026-11-26): the 21 real traces in `traces/` and the 24 synthetic fixtures, no new recordings. Run on branch `feat/w5-tuning` (base `87c7040`, contract 0.11.0-draft), after the thresholds moved into `ClassifierThresholds` and before any default change.
+
+What changed in the code: every constant of `Classifier.kt` and the old `ScoringThresholds` now lives in one `data class ClassifierThresholds` (`app/android/app/src/main/java/com/floorwars/floorsensors/classifier/ClassifierThresholds.kt`), with defaults equal to the earlier values. `GET /config` can override them at runtime: the app fetches it at start and in the 15-minute sync job, and the service keeps the last body in SharedPreferences. A field that is missing, not a number or outside its bounds keeps the default, and a min above its max keeps both defaults. `CLASSIFIER_VERSION` stays `rules-1`.
+
+The replay ran twice: with the defaults, and with a `/config` body whose values equal the defaults (`TraceReplayTest.aConfigEqualToTheDefaultsGivesIdenticalResults`, which asserts that every trace gets the same verdicts and segments). Both runs gave the same matrices.
+
+Real traces (`traces/`), defaults and equal override:
+
+```
+Trace replay: traces, 21 files
+true label      STAIRS  ELEVATOR     OTHER  expected
+stairs_up            3         0         0  STAIRS
+stairs_down          0         0         4  OTHER
+elevator_up          0         2         0  ELEVATOR
+walk_flat            0         0         6  OTHER
+shake                0         0         3  OTHER
+blow                 0         0         3  OTHER
+class              precision          recall
+STAIRS            1.00 (3/3)      1.00 (3/3)
+ELEVATOR          1.00 (2/2)      1.00 (2/2)
+OTHER           1.00 (16/16)    1.00 (16/16)
+```
+
+Synthetic fixtures (`fixtures/synthetic/`), regression check only, defaults and equal override:
+
+```
+Trace replay: fixtures/synthetic, 24 files
+true label      STAIRS  ELEVATOR     OTHER  expected
+stairs_up            4         0         0  STAIRS
+stairs_down          0         0         4  OTHER
+elevator_up          0         4         0  ELEVATOR
+walk_flat            0         0         4  OTHER
+shake                0         0         4  OTHER
+blow                 0         0         4  OTHER
+class              precision          recall
+STAIRS            1.00 (4/4)      1.00 (4/4)
+ELEVATOR          1.00 (4/4)      1.00 (4/4)
+OTHER           1.00 (16/16)    1.00 (16/16)
+```
+
+Threshold changes: none. No trace is misclassified, so no default moves; the numbers match pass 1. `MIN_STAIRS_PRECISION` stays 0.9 and `realTraces` passes. The thin-set caveat from pass 1 still holds. New values reach phones through the server's `config` table and `GET /v1/config` (plan 9.3), which is proven on the real server in W5-9.
 
 ## Baseline
 
