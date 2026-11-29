@@ -79,6 +79,31 @@ export const checkinResponse: paths['/checkins']['post']['responses'][201]['cont
     valid_until: '2026-11-02T11:30:00Z',
     switch_locked_until: '2026-11-02T10:00:00Z',
   };
+export const pickCheckin: JsonBody<'/checkins', 'post'> = {
+  method: 'pick',
+  building_id: 7,
+};
+export const pickWithToken: JsonBody<'/checkins', 'post'> = {
+  method: 'pick',
+  // @ts-expect-error a pick check-in takes a building id, not a QR token
+  qr_token: 'signed-token',
+};
+export const pickCheckinResponse: Schemas['Checkin'] = {
+  id: '00000000-0000-4000-8000-000000000003',
+  building_id: 7,
+  method: 'pick',
+  valid_from: '2026-11-02T10:00:00Z',
+  valid_until: '2026-11-03T10:00:00Z',
+  switch_locked_until: '2026-11-03T10:00:00Z',
+};
+// @ts-expect-error switch_locked_until is required on every Checkin
+export const checkinWithoutLock: Schemas['Checkin'] = {
+  id: '00000000-0000-4000-8000-000000000003',
+  building_id: 7,
+  method: 'pick',
+  valid_from: '2026-11-02T10:00:00Z',
+  valid_until: '2026-11-03T10:00:00Z',
+};
 
 // POST /segments (the plan's example body, section 6)
 export const segment: Schemas['Segment'] = {

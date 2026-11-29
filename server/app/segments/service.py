@@ -432,10 +432,6 @@ def _anticheat_flags(
         (i, at, "identical_segment")
         for i, at in repository.identical_segments(db, user_id, accepted)
     }
-    flags |= {
-        (i, at, "impossible_sequence")
-        for i, at in repository.impossible_sequences(db, user_id, accepted)
-    }
     return sorted(flags)
 
 

@@ -17,7 +17,9 @@ data class ActiveCheckin(
     val id: String,
     val buildingId: Int,
     val buildingName: String?,
-    val validUntilMs: Long
+    val validUntilMs: Long,
+    // Until then the server refuses a check-in to another building; 0 when unknown.
+    val switchLockedUntilMs: Long = 0
 ) {
     fun isValidAt(nowMs: Long) = id.isNotEmpty() && buildingId >= 1 && validUntilMs > nowMs
 }

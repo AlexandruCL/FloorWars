@@ -1,10 +1,20 @@
+import { atTime } from '../checkin/state';
 import type { ActiveCheckin } from '../native/NativeFloorSensors';
 import type { SyncState } from '../sync/syncWorker';
 
-// Same rule as the check-in screen: round up, never below zero. The phone clock is all we have
-// here, there is no valid_from to cap against.
-export function minutesLeftMs(c: ActiveCheckin, nowMs: number): number {
-  return Math.max(0, Math.ceil((c.valid_until_ms - nowMs) / 60000));
+// Hours left on a check-in: round up, never below zero. The phone clock is all we have here.
+export function hoursLeftMs(c: ActiveCheckin, nowMs: number): number {
+  return Math.max(0, Math.ceil((c.valid_until_ms - nowMs) / 3600000));
+}
+
+// The switch lock, while it lasts: "You can switch at 14:20 tomorrow" (DESIGN.md section 10).
+export function switchLine(
+  c: ActiveCheckin | null,
+  nowMs: number,
+): string | null {
+  return c && c.switch_locked_until_ms > nowMs
+    ? `You can switch at ${atTime(c.switch_locked_until_ms, nowMs)}`
+    : null;
 }
 
 // Android only, and only when the app is known not to be exempt. Unknown (null) shows nothing.

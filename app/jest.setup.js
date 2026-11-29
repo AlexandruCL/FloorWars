@@ -84,11 +84,6 @@ jest.mock('react-native-vision-camera', () => ({
 jest.mock('react-native-vision-camera-barcode-scanner', () => ({
   useBarcodeScannerOutput: jest.fn(() => ({})),
 }));
-jest.mock('@react-native-community/geolocation', () => ({
-  __esModule: true,
-  default: { getCurrentPosition: jest.fn() },
-}));
-
 // Reanimated needs the native worklets runtime; tests only check what is animated, and to what.
 jest.mock('react-native-reanimated', () => {
   const { View } = require('react-native');

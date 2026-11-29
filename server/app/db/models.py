@@ -197,13 +197,13 @@ class OtpChallenge(Base):
     created_at: Mapped[datetime] = _created_at()
 
 
-# Check-in (0003_checkin).
+# Check-in (0003_checkin; pick since 0010_checkin_pick).
 
-CHECKIN_METHODS = ("qr", "geofence")
+CHECKIN_METHODS = ("qr", "geofence", "pick")
 
 
 class Checkin(Base):
-    """A check-in at a building, valid for ``valid_during`` (plan 3.2; 90 minutes by default).
+    """A check-in at a building, valid for ``valid_during`` (plan 3.2; 24 hours by default).
 
     The exclusion constraint keeps the check-ins of one user from overlapping, so a user has at
     most one active check-in. The position of a geofence check-in is never stored (plan 8).
@@ -211,7 +211,7 @@ class Checkin(Base):
 
     __tablename__ = "checkin"
     __table_args__ = (
-        CheckConstraint("method IN ('qr', 'geofence')", name="method"),
+        CheckConstraint("method IN ('qr', 'geofence', 'pick')", name="method"),
         CheckConstraint("NOT isempty(valid_during)", name="valid_during_not_empty"),
         ExcludeConstraint(
             ("user_id", "="),

@@ -162,7 +162,6 @@ Anti-cheat v2 (plan 3.4) only flags: a `fraud_flag` row with a rule name, at mos
 - `device_burst`: more than 60 batches per `device_id` in an hour (Valkey bucket `seg:device`; skipped when Valkey is down; in practice only shared devices reach it, as the per-user limit is also 60 per hour).
 - `device_shared`: another user uploaded on the same `device_id` in the last 24 hours.
 - `identical_segment`: same user, verified, within 7 days either side, same `steps`, `ascent_m` within 0.01 m, `duration_s` within 0.1 s; the later one is flagged.
-- `impossible_sequence`: the nearest earlier or later verified segment in another building is closer in time than the footprint distance (`ST_Distance` on geography) divided by `MAX_WALK_SPEED_MPS = 2.0`.
 
 Thresholds are guesses until pilot data exists.
 
@@ -185,14 +184,22 @@ set `FORWARDED_ALLOW_IPS` to Caddy's address, or every request counts against Ca
 
 ## Check-in
 
-`POST /v1/checkins` (plan 3.2) with `{"method": "qr", "qr_token": "fwq1...."}` or
+`POST /v1/checkins` (plan 3.2) with `{"method": "qr", "qr_token": "fwq1...."}`,
+`{"method": "pick", "building_id": ...}` or
 `{"method": "geofence", "latitude": ..., "longitude": ..., "accuracy_m": ...}` (`accuracy_m`
-optional). The answer is `201 {id, building_id, method, valid_from, valid_until}`, a 90-minute
-range (`FLOORWARS_CHECKIN_TTL_S`). Code: `app/api/v1/checkins.py` (route and schemas),
+optional). The answer is `201 {id, building_id, method, valid_from, valid_until,
+switch_locked_until}`, a 24-hour range (`FLOORWARS_CHECKIN_TTL_S`). Code: `app/api/v1/checkins.py` (route and schemas),
 `app/checkins/service.py` (flows), `geofence.py`, `repository.py`.
 
 - QR: the token is verified with `app.qr_token.verify` against `FLOORWARS_QR_HMAC_KEY` at the
   server clock. Its building must exist.
+- Pick: the user chooses a building of `GET /v1/buildings`; it must exist. No location.
+  Migration `0010_checkin_pick` widens `ck_checkin_method` to `('qr', 'geofence', 'pick')`.
+- Switch lock, every method: the switch time is the earliest `valid_from` of the user's check-ins
+  in their latest building after their last check-in in any other building. A check-in to a
+  different building within `FLOORWARS_BUILDING_SWITCH_COOLDOWN_S` of it is refused; the same
+  building again is always allowed and renews the 24 hours. `switch_locked_until` is that switch
+  time (now, for a switch or a first check-in) plus the cooldown.
 - Geofence: a fix with `accuracy_m` above `FLOORWARS_GEOFENCE_MAX_ACCURACY_M` is refused; otherwise
   the nearest building whose footprint is within `FLOORWARS_GEOFENCE_RADIUS_M` metres
   (`ST_DWithin` on `footprint::geography`, served by `ix_building_footprint_geog`) is chosen.
@@ -212,7 +219,8 @@ Problem types (`urn:floorwars:problem:<slug>`):
 | 403 | `qr-invalid` | Wrong key or bad signature (one type for both, no hint which). |
 | 403 | `qr-expired` | Now is after the token's `exp`. |
 | 403 | `qr-not-yet-valid` | Now is before the token's `nbf`. |
-| 403 | `building-unknown` | Valid token for a building id that does not exist. |
+| 403 | `building-unknown` | Valid token, or a pick, for a building id that does not exist. |
+| 403 | `building-locked` | A different building within the switch lock. The detail ends with the unlock time (ISO 8601, UTC). |
 | 503 | `qr-unavailable` | `FLOORWARS_QR_HMAC_KEY` is not configured. |
 | 403 | `location-inaccurate` | `accuracy_m` above `FLOORWARS_GEOFENCE_MAX_ACCURACY_M`. |
 | 403 | `outside-geofence` | No building footprint within `FLOORWARS_GEOFENCE_RADIUS_M`. |
@@ -251,7 +259,8 @@ the host files to these names, see `infra/secrets/README.md`.
 | `FLOORWARS_VERIFY_RATE_PER_IP_PER_HOUR` | `300` | Token bucket per client IP for `POST /v1/auth/verify`. |
 | `FLOORWARS_REFRESH_RATE_PER_IP_PER_HOUR` | `1200` | Token bucket per client IP for `POST /v1/auth/refresh` and `POST /v1/auth/logout`, one bucket each (every signed-in phone refreshes about 4 times an hour). |
 | `FLOORWARS_QR_HMAC_KEY` | unset | 32-byte HMAC key for entrance QR codes, hex. Secret. Without it QR check-ins answer 503 `qr-unavailable`. |
-| `FLOORWARS_CHECKIN_TTL_S` | `5400` | Check-in validity (plan 3.2: 90 minutes), 60 s to 1 day. |
+| `FLOORWARS_CHECKIN_TTL_S` | `86400` | Check-in validity (plan 3.2: 24 hours), 60 s to 1 day. |
+| `FLOORWARS_BUILDING_SWITCH_COOLDOWN_S` | `86400` | Switching to another building is refused this long after the last switch (403 `building-locked`), 60 s to 1 day. |
 | `FLOORWARS_GEOFENCE_RADIUS_M` | `30` | Geofence check-in: maximum distance in metres from a building footprint, 1 to 1000. |
 | `FLOORWARS_GEOFENCE_MAX_ACCURACY_M` | `50` | Geofence check-in: largest accepted `accuracy_m` of the fix, 1 to 1000. |
 

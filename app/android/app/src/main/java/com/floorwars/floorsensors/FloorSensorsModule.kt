@@ -141,16 +141,20 @@ class FloorSensorsModule(reactContext: ReactApplicationContext) :
         checkinId: String,
         buildingId: Double,
         buildingName: String?,
-        validUntilMs: Double
+        validUntilMs: Double,
+        switchLockedUntilMs: Double
     ) {
         // From JS: a fractional or out-of-range number must not become a building id or expiry.
         val okBuilding = buildingId % 1.0 == 0.0 && buildingId in 1.0..Int.MAX_VALUE.toDouble()
         val okUntil = validUntilMs % 1.0 == 0.0 && validUntilMs in 0.0..Long.MAX_VALUE.toDouble()
+        val okLock = switchLockedUntilMs % 1.0 == 0.0 &&
+            switchLockedUntilMs in 0.0..Long.MAX_VALUE.toDouble()
         val checkin = ActiveCheckin(
             id = checkinId,
             buildingId = if (okBuilding) buildingId.toInt() else 0,
             buildingName = buildingName,
-            validUntilMs = if (okUntil) validUntilMs.toLong() else 0
+            validUntilMs = if (okUntil) validUntilMs.toLong() else 0,
+            switchLockedUntilMs = if (okLock) switchLockedUntilMs.toLong() else 0
         )
         if (!checkin.isValidAt(System.currentTimeMillis())) {
             Log.w(TAG, "setActiveCheckin: invalid or expired, ignored")
@@ -178,6 +182,7 @@ class FloorSensorsModule(reactContext: ReactApplicationContext) :
                     putInt("building_id", it.buildingId)
                     putString("building_name", it.buildingName)
                     putDouble("valid_until_ms", it.validUntilMs.toDouble())
+                    putDouble("switch_locked_until_ms", it.switchLockedUntilMs.toDouble())
                 }
             }
         )

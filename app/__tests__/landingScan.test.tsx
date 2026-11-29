@@ -209,7 +209,6 @@ describe('LandingScanScreen', () => {
       return <Text>camera</Text>;
     },
     requestCameraPermission: jest.fn(async () => true),
-    getPosition: jest.fn(),
   };
   const navigation = { replace: jest.fn() };
   const open = () =>
@@ -265,7 +264,7 @@ describe('LandingScanScreen', () => {
     (deps.requestCameraPermission as jest.Mock).mockResolvedValueOnce(false);
     await open();
     await fireEvent.press(await screen.findByText('Scan sticker'));
-    await screen.findByText('Open Settings');
+    await screen.findByText('Open settings');
   });
   test('a failed scan can be retried', async () => {
     apiMock.mockRejectedValueOnce(problem(403));

@@ -20,6 +20,7 @@ from tests.checkins.conftest import (
     token_for,
 )
 from tests.helpers import auth_headers, insert_user, new_email
+from tests.me.contract import assert_matches
 
 PROBLEM = "application/problem+json"
 
@@ -37,16 +38,24 @@ def _b64(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
 
 
-def test_valid_qr_is_201_with_90_minute_range(ctx: Ctx) -> None:
+def test_valid_qr_is_201_with_24_hour_range(ctx: Ctx) -> None:
     response = _post(ctx, token_for(ctx.building_id))
     assert response.status_code == 201, response.text
     body = response.json()
-    assert set(body) == {"id", "building_id", "method", "valid_from", "valid_until"}
+    assert_matches(body, "Checkin")
+    assert set(body) == {
+        "id",
+        "building_id",
+        "method",
+        "valid_from",
+        "valid_until",
+        "switch_locked_until",
+    }
     assert body["building_id"] == ctx.building_id
     assert body["method"] == "qr"
     start = datetime.fromisoformat(body["valid_from"])
     end = datetime.fromisoformat(body["valid_until"])
-    assert end - start == timedelta(seconds=5400)
+    assert end - start == timedelta(seconds=86400)
 
 
 def test_forged_signature(ctx: Ctx) -> None:
