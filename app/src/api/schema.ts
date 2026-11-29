@@ -877,11 +877,11 @@ export interface components {
                 stairs_vert_speed_min_mps: number;
                 /** @example 0.9 */
                 stairs_vert_speed_max_mps: number;
-                /** @example 1 */
+                /** @example 0.5 */
                 elevator_vert_speed_min_mps: number;
                 /** @example 4 */
                 stairs_steps_per_m_min: number;
-                /** @example 8 */
+                /** @example 10 */
                 stairs_steps_per_m_max: number;
                 /** @example 1 */
                 elevator_steps_per_m_max: number;

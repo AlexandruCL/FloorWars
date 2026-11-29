@@ -1382,9 +1382,9 @@ components:
           properties:
             stairs_vert_speed_min_mps: { type: number, examples: [0.1] }
             stairs_vert_speed_max_mps: { type: number, examples: [0.9] }
-            elevator_vert_speed_min_mps: { type: number, examples: [1.0] }
+            elevator_vert_speed_min_mps: { type: number, examples: [0.5] }
             stairs_steps_per_m_min: { type: number, examples: [4] }
-            stairs_steps_per_m_max: { type: number, examples: [8] }
+            stairs_steps_per_m_max: { type: number, examples: [10] }
             elevator_steps_per_m_max: { type: number, examples: [1] }
             stairs_window_min_s: { type: number, examples: [5] }
             stairs_window_max_s: { type: number, examples: [180] }
