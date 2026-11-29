@@ -422,3 +422,14 @@ Facts from `w5-ops-sec` (branch `feat/w5-ops-security`); none of it has run on t
 ### Ops log
 
 Restore drill and rollback rehearsal results go here (date, commit, durations). Empty until Ionut runs them.
+
+## 17. Week 5: monitoring and the jobs worker (Ionut, on the VM)
+
+Facts from `w5-ops-monitor` (branch `feat/w5-monitoring`) and `w5-jobs` (branch `feat/w5-jobs`); not run on the VM. The step list for monitoring is `infra/monitoring/README.md` on its branch.
+
+- **Monitoring steps:** put `discord_webhook_url`, `grafana_admin_password`, `grafana_basic_hash` and `exporter_db_password` in `infra/secrets/monitoring.enc.env`; create the `floorwars_monitor` database role with `pg_monitor`; add a DNS A record `grafana.<domain>` and set `GRAFANA_DOMAIN` and `TEAM_IPS` (space-separated CIDRs) in `infra/.env`; send a test alert with `amtool`; sign up the external uptime monitor on `/healthz` (Q17). Secret file owners: alertmanager and postgres-exporter 65534, grafana 472, `grafana_basic_hash` root.
+- **Expect noise:** the "backup older than 26 h" alert also fires while the metric is missing, so Discord will complain until the first backup succeeds (section 16).
+- **Image pins:** the monitoring tags are pinned on the install day to the newest tag at least 14 days old (node-exporter 1.13.1 from 2026-12-03, cAdvisor 0.61.1 and postgres-exporter 0.21.1 from 2026-12-02).
+- **Worker:** the `worker` service (Celery with beat, concurrency 1) starts after the migrations and uses the existing `migration_database_url` secret; no new secret. Season close runs at `ends_at`, partitions daily at 03:00 UTC, retention daily at 03:30 UTC. Until it has run, `purge_rejected` can still be run by hand (see the 2026-11-08 README decision).
+- **Migration `0009_w5_jobs`:** expand-only, but adding `game_event.txid` rewrites that table once. Its downgrade drops `season_result`, `season.closed_at` and `game_event.txid`.
+- **Load test:** k6 is local only, never the VM; `tools/k6` is not run yet, so there are no numbers.

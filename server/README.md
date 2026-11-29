@@ -288,3 +288,21 @@ passwords or connection strings.
 - Every request input is bounded; `tests/test_security.py` walks the OpenAPI to check it. Segment numbers are unbounded on purpose (the server rules reject them per item); the `/me/segments` cursor is at most 256 characters.
 - CI: the Trivy gate fails on HIGH or CRITICAL findings that have a fix; `.trivyignore` holds the rest, each with a reason and a date. Dependabot runs weekly for uv, npm, github-actions and docker.
 - Migration `0006_landing_scan`: downgrading drops `landing_scan` but leaves the scan effects (points in `team_building_score`, `building_claim` owners, `game_event` rows); restore from backup if a downgrade is ever needed.
+
+## Monitoring (Week 5, branch `feat/w5-monitoring`)
+
+- Metrics (`/metrics`, internal only: 404 through Caddy; each of the 2 replicas is scraped separately): `floorwars_http_requests_total{route,method,status}` and `floorwars_http_request_duration_seconds{route,method}` (`route` is the route template, or `unmatched`), `floorwars_segments_accepted_total`, `floorwars_segments_rejected_total{reason}`, `floorwars_detection_latency_seconds`, `floorwars_fraud_flags_total{rule}`, `floorwars_websocket_connections`, and `floorwars_active_users` (distinct users with an upload receipt in the last 15 minutes, read from the database at scrape time; use the max across replicas).
+- Counters are counted before commit, so a rolled-back batch is counted too, and they reset when a replica restarts.
+- Stack: Prometheus, Alertmanager, Grafana, node-exporter, cAdvisor, postgres-exporter, Loki and Alloy, 7-day retention. Memory limits sum to about 1.6 GiB; measured use was about 0.8 GiB under light load.
+- Grafana sits behind the Caddy Grafana block (team IPs plus basic auth). Caddy strips `Authorization` before proxying, and the block does not import `security_headers`, because the CSP blanks Grafana.
+- Alerts: error rate above 2% for 5 minutes, p95 above 500 ms, disk above 80%, backup older than 26 h (also fires when the metric is missing, so expect Discord noise until the first backup), certificate expiring within 14 days. Alertmanager sends to Discord through `webhook_url_file`.
+
+## Season close, Celery jobs and retention (Week 5, branch `feat/w5-jobs`)
+
+- `GET /v1/seasons/{id}/results`: JWT required; 200 `SeasonResults` read from `season_result` only; 404 for an unknown or not-closed season; 401; 422 for an id below 1 or above 2^31-1. `teams` lists every team; points come from verified segments plus landing scans, `buildings_owned` from `building_claim` at close. `rank` is the competition rank by points, ties going to more buildings, then team code. `buildings` lists every building with `owner_team_id` or null.
+- `close_season` locks the season `FOR UPDATE`, then the `building_claim` rows in `building_id` order. It is idempotent, writes no `season_state` event and runs at `ends_at`.
+- Worker: `celery -A app.jobs.worker worker -B --concurrency 1`. Broker and result backend are `valkey_url` with the DB index `FLOORWARS_CELERY_VALKEY_DB` (default 1). JSON logs with counts only. Memory limit 384m (137 MiB measured), data network only, read-only with a `/tmp` tmpfs. It uses the `migration_database_url` secret (DDL for partitions), starts after the migrations, and needs no new secret.
+- Schedule (UTC): `close-seasons` every 60 s, `ensure-partitions` daily at 03:00 (the CLI stays for deploys), `retention` daily at 03:30.
+- Retention: drops `climb_segment_YYYYMM` partitions once their month ended at least 12 months ago; runs `purge_rejected`; deletes `game_event` rows of seasons that ended more than 30 days ago (exactly 30 days is kept).
+- Migration `0009_w5_jobs` is expand-only; adding `txid` rewrites `game_event` once. Its downgrade drops `season_result`, `season.closed_at` and `game_event.txid`.
+- Feed: `/me/events` and the WS replay hold back events whose transaction is newer than the oldest running one; they arrive later.
