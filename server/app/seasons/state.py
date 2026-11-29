@@ -7,7 +7,8 @@ While a season is paused, uploads are rejected ``season_inactive`` (receipt only
 the pause stays rejected), landing scans answer 403 ``season-inactive``, joins and check-ins still
 work, and ownership freezes (no points, no flips). ``blocked_seasons`` reads the season rows
 ``FOR SHARE``: a pause (``FOR UPDATE``) waits for uploads that already read the flag, and later
-uploads see it. Lock order everywhere: user, season, ``building_claim``.
+uploads see it. Lock order everywhere: user, season, ``building_claim``, then the feed lock
+(``events.feed.lock_feed``, taken last, right before a ``game_event`` insert).
 """
 
 import json
@@ -15,12 +16,12 @@ import logging
 from collections.abc import Collection
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db.models import GameEvent, Season
-from app.events.feed import event_json
+from app.events.feed import event_json, lock_feed
 from app.leaderboards import EVENTS_CHANNEL
 from app.valkey import ValkeyClient, ValkeyError
 
@@ -28,11 +29,12 @@ logger = logging.getLogger("floorwars.seasons")
 
 
 def blocked_seasons(db: Session, season_ids: Collection[int]) -> set[int]:
-    """The ids among ``season_ids`` where nothing may score now (paused), read ``FOR SHARE``."""
+    """The ids among ``season_ids`` where nothing may score now (paused, or closed by
+    ``seasons.close``: its results are final), read ``FOR SHARE``."""
     if not season_ids:
         return set()
     rows = db.execute(
-        select(Season.id, Season.paused.label("blocked"))
+        select(Season.id, or_(Season.paused, Season.closed_at.is_not(None)).label("blocked"))
         .where(Season.id.in_(sorted(season_ids)))
         .order_by(Season.id)
         .with_for_update(read=True)
@@ -73,6 +75,7 @@ def set_paused(db: Session, season_id: int, paused: bool, now: datetime) -> None
     if ends_at is None:
         raise RuntimeError("season range must be bounded")
     season.paused = paused
+    lock_feed(db)  # no other lock is taken after this one
     event = GameEvent(
         kind="season_state",
         season_id=season_id,

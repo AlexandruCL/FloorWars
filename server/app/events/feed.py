@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC
 from typing import cast
 
-from sqlalchemy import func, select
+from sqlalchemy import Connection, func, select, text
 from sqlalchemy.orm import Session
 
 from app.db.models import GameEvent, Team, TeamMembership
@@ -21,6 +21,16 @@ from app.db.models import GameEvent, Team, TeamMembership
 # Highest game_event id (bigint): a larger ``since`` is a 422, not a database error.
 MAX_EVENT_ID = 2**63 - 1
 MAX_LIMIT = 100
+# Advisory lock key of the feed (any fixed bigint; ASCII "fwfeed"): see ``lock_feed``.
+FEED_LOCK_KEY = 0x667766656564
+
+
+def lock_feed(db: Session | Connection) -> None:
+    """Take the feed lock until commit; every ``game_event`` writer calls it right before its
+    first insert, and takes no other lock afterwards (so it cannot deadlock). Event ids are then
+    assigned in commit order, so a reader past id N never misses a lower id committed later.
+    Decided by Ionut 2026-11-29 (the xid8 filter alone let an older transaction slip through)."""
+    db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": FEED_LOCK_KEY})
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,8 +80,9 @@ def events_after(db: Session, user_id: uuid.UUID, since: int, limit: int) -> Eve
     Ids are assigned at insert, so a lower id can commit after a higher one. Only rows written by
     a transaction older than every transaction still running (``txid`` below the snapshot's
     ``xmin``) are returned, so a poll does not move ``since`` past a row still in flight; those
-    rows come in a later poll (the socket delivers them live). Known gap: a transaction that got
-    its id earlier but inserts its event later can still pass (decision pending, see W5-3).
+    rows come in a later poll (the socket delivers them live). Writers take ``lock_feed`` before
+    inserting, which closes the case the filter alone misses (an older transaction inserting
+    after a younger one).
     """
     joined = select(TeamMembership.season_id).where(TeamMembership.user_id == user_id)
     settled = GameEvent.txid < func.pg_snapshot_xmin(func.pg_current_snapshot())

@@ -1,15 +1,20 @@
 """The feed fix (W5-3, Week 4 decision): a lower event id committed after a higher one."""
 
+import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, create_engine, text
 
+from app.events.feed import lock_feed
+from app.seasons import state
+from app.segments import claim
 from tests.helpers import TEST_DB_URL
-from tests.segments.api_world import Climber, World, make_world
+from tests.segments.api_world import Climber, World, climb, make_world
 
 INSERT = (
     "INSERT INTO game_event (kind, season_id, building_id, to_team) "
@@ -64,20 +69,49 @@ def test_a_later_commit_of_a_lower_id_is_not_skipped(world: World) -> None:
     assert _ids(user) == [low, high]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="known gap of the decided xmin filter: xid order differs from event id order "
-    "(blocked, W5-3 report)",
-)
-def test_a_lower_id_from_a_younger_transaction_is_not_skipped(world: World) -> None:
+def test_an_older_transaction_cannot_insert_behind_a_younger_one(world: World) -> None:
+    """The case the xmin filter alone misses: the older transaction (lower xid) would insert
+    the higher id and commit first. The feed lock makes it wait for the younger one's commit."""
     user = world.climber()
+    inserted: list[int] = []
     with transaction() as older, transaction() as younger:
         older.execute(text("SELECT pg_current_xact_id()"))  # takes its xid first, like a claim
+        lock_feed(younger)
         low = _flip(younger, world)
-        high = _flip(older, world)
-        older.commit()
+
+        def write_older() -> None:
+            lock_feed(older)
+            inserted.append(_flip(older, world))
+            older.commit()
+
+        writer = threading.Thread(target=write_older)
+        writer.start()
+        writer.join(timeout=1)  # with the lock it is still waiting here
         seen = _ids(user)
         younger.commit()
+        writer.join(timeout=10)
+    assert not writer.is_alive()
     since = seen[-1] if seen else 0
     assert low in seen + _ids(user, since)
-    assert low < high
+    assert inserted and low < inserted[0]
+
+
+def test_every_event_writer_takes_the_feed_lock(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+
+    def spy(name: str) -> Callable[[Any], None]:
+        def take(db: Any) -> None:
+            calls.append(name)
+            lock_feed(db)
+
+        return take
+
+    monkeypatch.setattr(claim, "lock_feed", spy("claim"))
+    monkeypatch.setattr(state, "lock_feed", spy("pause"))
+    body = world.climber().ok(climb(minutes_ago=1))  # first points: a flip to AC
+    assert len(body["flips"]) == 1
+    with world.client.app.state.sessionmaker() as db:  # type: ignore[attr-defined]
+        state.set_paused(db, world.season_id, True, datetime.now(UTC))
+    assert calls == ["claim", "pause"]
