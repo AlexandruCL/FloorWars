@@ -14,6 +14,7 @@ import { standingsOrder } from '../standings/facade';
 import { fightLine } from '../standings/fight';
 import { FlipCard, StandingsCard } from '../share/cards';
 import { ShareButton, useShareCard } from '../share/useShareCard';
+import { PausedNotice } from '../season/paused';
 import { Body, Button, colors, Screen, TeamTag, type } from '../ui/parts';
 import { minutesLeftMs } from './homeStatus';
 
@@ -96,6 +97,7 @@ export function BuildingScreen({ route, navigation }: Props) {
   return (
     <View style={styles.fill}>
       <Screen refreshControl={pullToRefresh(standings)}>
+        <PausedNotice />
         <BuildingDrawing
           buildingId={id}
           teams={teams}

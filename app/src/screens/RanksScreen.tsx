@@ -9,6 +9,7 @@ import { pullToRefresh, ReadState, useRead } from '../data/useRead';
 import { FloorSensors } from '../native/floorSensors';
 import type { MainStackParamList, TabParamList } from '../navigation/types';
 import { teamTone } from '../ui/tone';
+import { PausedNotice } from '../season/paused';
 import { Pictogram } from '../ui/Pictogram';
 import {
   Body,
@@ -40,11 +41,13 @@ const LIMIT = 50;
 export async function loadSeasons() {
   const active = await api('get', '/seasons/active');
   const all = await api('get', '/seasons').catch(() => []);
+  const now = Date.now();
+  const seasons = all.some(s => s.id === active.id) ? all : [active, ...all];
   return {
     activeId: active.id,
-    ids: all.some(s => s.id === active.id)
-      ? all.map(s => s.id)
-      : [active.id, ...all.map(s => s.id)],
+    ids: seasons.map(s => s.id),
+    // Seasons whose end has passed: their results can be opened (W5-5).
+    ended: seasons.filter(s => Date.parse(s.ends_at) <= now).map(s => s.id),
   };
 }
 
@@ -56,7 +59,7 @@ export function ordinal(n: number): string {
 }
 
 // Players, Teams or one building's teams this season, your row marked (DESIGN.md section 10).
-export function RanksScreen(_: Props) {
+export function RanksScreen({ navigation }: Props) {
   const [scope, setScope] = useState<Scope>('individual');
   const [season, setSeason] = useState<number | null>(null);
   const [building, setBuilding] = useState<number | null>(null);
@@ -135,6 +138,7 @@ export function RanksScreen(_: Props) {
   return (
     <View style={styles.fill}>
       <Screen refreshControl={pullToRefresh(board)}>
+        <PausedNotice />
         <View style={styles.titleRow}>
           <Heading>Ranks</Heading>
           {season !== null && (
@@ -280,6 +284,20 @@ export function RanksScreen(_: Props) {
                   />
                 ))}
         </RowGroup>
+        {picker === 'season' && (seasons.data?.ended.length ?? 0) > 0 && (
+          <RowGroup>
+            {seasons.data!.ended.map(id => (
+              <Row
+                key={id}
+                title={`Season ${id} results`}
+                onPress={() => {
+                  setPicker(null);
+                  navigation.navigate('SeasonResults', { seasonId: id });
+                }}
+              />
+            ))}
+          </RowGroup>
+        )}
       </Sheet>
       {pinned && (
         <View

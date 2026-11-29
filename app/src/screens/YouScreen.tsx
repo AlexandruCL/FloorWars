@@ -107,6 +107,10 @@ export function YouScreen({ navigation }: Props) {
       />
     ) : null,
   );
+  const ended =
+    me.data && Date.parse(me.data.season.ends_at) <= Date.now()
+      ? me.data.season.id
+      : null;
   return (
     <Screen>
       {team && me.data ? (
@@ -149,6 +153,16 @@ export function YouScreen({ navigation }: Props) {
       )}
       <ShareButton card={seasonShare} title="Share my season" />
       {seasonShare.notice}
+      {ended !== null && (
+        <RowGroup>
+          <Row
+            title={`Season ${ended} results`}
+            onPress={() =>
+              navigation.navigate('SeasonResults', { seasonId: ended })
+            }
+          />
+        </RowGroup>
+      )}
       <View>
         <Text style={[type.heading, styles.recentTitle]}>Recent climbs</Text>
         {recent.data?.items.length === 0 && (

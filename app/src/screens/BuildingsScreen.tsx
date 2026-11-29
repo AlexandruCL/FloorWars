@@ -6,6 +6,7 @@ import { api } from '../api/client';
 import type { components } from '../api/schema';
 import { useActiveCheckin } from '../checkin/active';
 import { useMe } from '../data/myTeam';
+import { PausedNotice } from '../season/paused';
 import { pullToRefresh, ReadState, useRead } from '../data/useRead';
 import type { MainStackParamList, TabParamList } from '../navigation/types';
 import { BuildingDrawing } from '../standings/BuildingDrawing';
@@ -85,6 +86,7 @@ export function BuildingsScreen({ navigation }: Props) {
         },
       })}
     >
+      <PausedNotice />
       <View style={styles.titleRow}>
         <Heading>Buildings</Heading>
         {season && <Text style={styles.sub}>{`Season ${season.id}`}</Text>}
