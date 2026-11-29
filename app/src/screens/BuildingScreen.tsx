@@ -107,7 +107,7 @@ export function BuildingScreen({ route, navigation }: Props) {
           height={240}
           replay={replay}
         />
-        <ShareButton card={flipShare} title="Share" />
+        <ShareButton card={flipShare} title="Share this flip" />
         {flipShare.notice}
         <View style={styles.titleBlock}>
           <Text style={type.title} accessibilityRole="header">

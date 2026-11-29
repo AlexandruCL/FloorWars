@@ -230,6 +230,14 @@ describe('share flow', () => {
   });
 });
 
+test('a share sheet failure other than a cancel shows the notice', async () => {
+  open.mockImplementation(() => Promise.reject(new Error('no share target')));
+  await render(<Harness />);
+  await fireEvent.press(screen.getByText('Share it'));
+  expect(await screen.findByText(CARD_FAILED)).toBeTruthy();
+  await waitFor(() => expect(release).toHaveBeenCalled());
+});
+
 describe('entry points', () => {
   const mocks = (path: string) => {
     switch (path) {
