@@ -105,11 +105,25 @@ export const MESSAGES = {
   offline:
     "Can't reach the server. Check your connection, then pull down to retry.",
   error: 'Something went wrong loading this. Pull down to retry.',
+  // For rows and sheets that have nothing to pull down (export, delete account).
+  offlineAction: "Can't reach the server. Check your connection and try again.",
+  errorAction: 'Something went wrong. Try again.',
+  exportLimit: 'You can export 3 times an hour. Try again later.',
   // Shown on the sign-in screen after a refresh that failed or answered 401.
   sessionEnded: 'Your session ended. Sign in again.',
 } as const;
 
 // One wording per failure; an expired token never gets here, the API client has already signed out.
+// The same wording for places with no pull to refresh; a 429 on export has its own line.
+export function actionFailureMessage(e: unknown, limitText?: string): string {
+  if (limitText && e instanceof ApiError && e.status === 429) {
+    return limitText;
+  }
+  return failureOf(e) === 'offline'
+    ? MESSAGES.offlineAction
+    : MESSAGES.errorAction;
+}
+
 export function failureMessage(
   failure: ReadFailure | null,
   notFoundText?: string,

@@ -28,4 +28,4 @@ FloorWars is for people aged 18 or older. We do not accept younger users.
 
 ## Contact
 
-Questions about your data: contact address to be added before release.
+Questions about your data: open an issue at https://github.com/AlexandruCL/FloorWars/issues.

@@ -66,6 +66,9 @@ export interface Spec extends TurboModule {
   markRejected(ids: string[], reason: string): Promise<void>; // w3-outbox
   getPendingCount(): Promise<number>; // w3-outbox
   clearPending(): Promise<void>; // w3-outbox
+  // Deletes a file inside the app's cache directory (a relative path starts there); anything
+  // outside is rejected with E_OUTSIDE_CACHE. Used to remove the data export after sharing.
+  deleteCacheFile(path: string): Promise<void>;
   isIgnoringBatteryOptimizations(): Promise<boolean>; // w3-sync
   openBatteryOptimizationSettings(): void; // w3-sync
   // JS calls after sign-in, every token refresh, app foreground and every headless sync run.

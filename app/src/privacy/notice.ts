@@ -30,6 +30,6 @@ export const PRIVACY_NOTICE: { heading: string; body: string }[] = [
   },
   {
     heading: 'Contact',
-    body: 'Questions about your data: contact address to be added before release.',
+    body: 'Questions about your data: open an issue at https://github.com/AlexandruCL/FloorWars/issues.',
   },
 ];

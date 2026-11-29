@@ -239,6 +239,16 @@ class FloorSensorsModule(reactContext: ReactApplicationContext) :
         emitPending()
     }
 
+    // Only files inside cacheDir; a relative path starts there (the export's share copy).
+    override fun deleteCacheFile(path: String, promise: Promise) {
+        try {
+            CacheFiles.delete(reactApplicationContext.cacheDir, path)
+            promise.resolve(null)
+        } catch (e: SecurityException) {
+            promise.reject("E_OUTSIDE_CACHE", e.message)
+        }
+    }
+
     override fun isIgnoringBatteryOptimizations(promise: Promise) {
         val power = reactApplicationContext.getSystemService(PowerManager::class.java)
         promise.resolve(power.isIgnoringBatteryOptimizations(reactApplicationContext.packageName))

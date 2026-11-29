@@ -47,12 +47,28 @@ describe('export', () => {
     const [, b64] = opts.url.split(';base64,');
     const text = decodeURIComponent(escape(atob(b64)));
     expect(JSON.parse(text)).toEqual(body);
+    expect(sensors.deleteCacheFile).toHaveBeenCalledWith(
+      `Download/${opts.filename}.json`,
+    );
+  });
+
+  test('the cache copy is deleted when the user cancels the sheet', async () => {
+    apiMock.mockResolvedValue(body);
+    share.mockRejectedValueOnce(new Error('User did not share'));
+    await render(<ExportRow />);
+    await fireEvent.press(screen.getByText('Export my data'));
+    await screen.findByText(MESSAGES.errorAction);
+    expect(sensors.deleteCacheFile).toHaveBeenCalledTimes(1);
   });
 
   test.each([
-    ['no network', new TypeError('Network request failed'), MESSAGES.offline],
-    ['a 5xx', new ApiError(503, {}), MESSAGES.error],
-    ['a 429', new ApiError(429, {}, 30), MESSAGES.error],
+    [
+      'no network',
+      new TypeError('Network request failed'),
+      MESSAGES.offlineAction,
+    ],
+    ['a 5xx', new ApiError(503, {}), MESSAGES.errorAction],
+    ['a 429', new ApiError(429, {}, 30), MESSAGES.exportLimit],
   ])('%s shows the shared wording and shares nothing', async (_n, e, text) => {
     apiMock.mockRejectedValue(e);
     await render(<ExportRow />);
@@ -96,8 +112,12 @@ describe('delete account', () => {
   });
 
   test.each([
-    ['no network', new TypeError('Network request failed'), MESSAGES.offline],
-    ['a 503', new ApiError(503, {}), MESSAGES.error],
+    [
+      'no network',
+      new TypeError('Network request failed'),
+      MESSAGES.offlineAction,
+    ],
+    ['a 503', new ApiError(503, {}), MESSAGES.errorAction],
   ])('%s keeps the sheet and clears nothing', async (_n, e, text) => {
     apiMock.mockRejectedValue(e);
     await openSheet();

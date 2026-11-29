@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { failureMessage, failureOf } from '../data/useRead';
+import { actionFailureMessage, MESSAGES } from '../data/useRead';
 import { Body, Button, ErrorText, Row, Sheet } from '../ui/parts';
-import { deleteMyAccount, exportMyData } from './account';
+import { deleteMyAccount, exportMyData, ShareFailed } from './account';
 
 // Export my data (GDPR export). A failure shows under the row in the shared wording.
 export function ExportRow() {
@@ -20,7 +20,11 @@ export function ExportRow() {
         try {
           await exportMyData();
         } catch (e) {
-          setFailure(failureMessage(failureOf(e)));
+          setFailure(
+            e instanceof ShareFailed
+              ? MESSAGES.errorAction
+              : actionFailureMessage(e, MESSAGES.exportLimit),
+          );
         } finally {
           setBusy(false);
         }
@@ -46,7 +50,7 @@ export function DeleteRow() {
     try {
       await deleteMyAccount();
     } catch (e) {
-      setFailure(failureMessage(failureOf(e)));
+      setFailure(actionFailureMessage(e));
       setBusy(false);
     }
   };
