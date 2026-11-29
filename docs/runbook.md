@@ -407,3 +407,18 @@ Facts from `w5-admin` (branch `feat/w5-admin`); not yet run on the VM. The Week 
    - Open `https://admin.localhost:8443/admin/` (accept Caddy's internal CA), enter the e-mail and code `123456`.
 
 Sections for backup, restore and rollback wait for `w5-ops-sec`; monitoring for `w5-ops-monitor`.
+
+## 16. Week 5: security, backups, restore drill and rollback rehearsal (Ionut, on the VM)
+
+Facts from `w5-ops-sec` (branch `feat/w5-ops-security`); none of it has run on the VM. The full step lists are in `infra/backup/README.md` on that branch; this section is the summary and the order.
+
+- **Setup, once:** an Azure storage account in a second allowed EU region (Standard, StorageV2, LRS, public blob access off, TLS 1.2) with a private container `floorwars-backup`; a cipher passphrase from `openssl rand -base64 48`, also kept in your password manager (the backups cannot be read without it); `sops infra/secrets/backup.enc.env` with `PGBACKREST_AZURE_KEY` and `PGBACKREST_CIPHER_PASS`; `BACKUP_AZURE_ACCOUNT` in `infra/.env` on the VM; deploy as usual, then straight away `stanza-create`, `check`, a first full with `infra/backup/backup.sh full`, install `floorwars-backup.cron` into `/etc/cron.d`, and `pgbackrest info`. The Week 5 deploy refuses to start without both secrets.
+- **Schedule and targets:** weekly full and daily differential from host cron; retention 3 fulls and 7 differentials; WAL archiving every 60 s at most (RPO about a minute, target 5 minutes); alert when the last success is older than 26 hours (it fires until the first backup succeeds).
+- **Restore drill:** `time sudo /srv/floorwars/repo/infra/backup/restore-drill.sh` restores into a throw-away container (1 GiB cap, no port) and never touches the live database; it prints files restored, WAL replayed and total seconds. RTO target under 3600 s. Paste the output, date and commit into the ops log below. Point in time: `restore-drill.sh --type=time "--target=<UTC time>"`.
+- **Real restore:** stop `api` and `postgres`, move the data directory aside, run `pgbackrest --stanza=floorwars restore` in a one-off container of the same image with the same mounts, start the stack. Rehearse with the drill first.
+- **Rollback rehearsal:** note `/srv/floorwars/current` and `last_good`; `time ssh deploy@<VM_IP> <sha of main>`; check `/healthz` and `tools/e2e/e2e_check.py`; `time ssh deploy@<VM_IP> rollback` (re-pins the previous API tag, runs no migrations); check; roll forward; record the three durations. A rollback does not roll back the Caddy and Postgres images (they follow `:main`; pin with `CADDY_TAG` and `POSTGRES_TAG` in `infra/.env`) or migrations.
+- **Downgrade note (0006_landing_scan):** downgrading it drops `landing_scan` but leaves the scan effects (points in `team_building_score`, `building_claim` owners, `game_event` rows). Restore from backup if a downgrade is ever needed.
+
+### Ops log
+
+Restore drill and rollback rehearsal results go here (date, commit, durations). Empty until Ionut runs them.

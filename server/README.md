@@ -280,3 +280,11 @@ passwords or connection strings.
 - Pause: `app/seasons/state.py` `set_paused` is the one writer of `season_state` events (payload `paused`, `ends_at`, published on `fw:events` with `season_id`). While paused: uploads rejected `season_inactive` (receipt only, so a resend after resume stays rejected), landing scans 403 `urn:floorwars:problem:season-inactive`, joins and check-ins work, ownership freezes. `GET /seasons` and `/seasons/active` always carry `paused`.
 - `GET /v1/config` (`getClassifierConfig`): the active `classifier_config` row `{version, thresholds}` with 8 named thresholds, 401 without a token, `Cache-Control: max-age=300`. Table `classifier_config`: `version` unique, `thresholds` JSONB, `active` (partial unique index, at most one active), `created_at`, `created_by_hash`. Seeded `rules-1` from plan 3.3 (the contract examples say elevator 1.0 and stairs max 8; the seed follows the plan). Admin sanity bounds: speeds 0.01-5 m/s, steps/m 0.1-20, windows 1-600 s, each min below its max. The server's own plausibility checks do not read this table.
 - Migration `0008_w5_admin` is expand-only: `user.is_admin`, `season.paused`, `fraud_flag.resolution_note` (CHECK at most 500 characters), `classifier_config`. Its downgrade drops all of them (threshold versions, admin flags and notes are lost; a paused season runs again).
+
+## Security pass (Week 5, branch `feat/w5-ops-security`)
+
+- Caddy rate limit: one zone, 120 requests per minute per IP, shared by `/v1/auth/otp`, `/v1/auth/verify` and `/v1/auth/refresh`; 429 with `Retry-After`. The faculty NAT counts as one client.
+- No CORS middleware: a test asserts no `Access-Control-*` header (plan 7.11).
+- Every request input is bounded; `tests/test_security.py` walks the OpenAPI to check it. Segment numbers are unbounded on purpose (the server rules reject them per item); the `/me/segments` cursor is at most 256 characters.
+- CI: the Trivy gate fails on HIGH or CRITICAL findings that have a fix; `.trivyignore` holds the rest, each with a reason and a date. Dependabot runs weekly for uv, npm, github-actions and docker.
+- Migration `0006_landing_scan`: downgrading drops `landing_scan` but leaves the scan effects (points in `team_building_score`, `building_claim` owners, `game_event` rows); restore from backup if a downgrade is ever needed.
