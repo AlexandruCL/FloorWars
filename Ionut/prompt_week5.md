@@ -360,6 +360,7 @@ After each item, one line: `W5-n done | verify: <command> → <summary line> | c
   - 2026-11-29 (W5-2): `ClassifierConfig` examples follow plan 3.3 (elevator above 0.5 m/s, stairs at most 10 steps/m; contract `9346d0d`). The admin bounds stay as `w5-admin` built them: speeds 0.01 to 5 m/s, steps per metre 0.1 to 20, windows 1 to 600 s, footprints inside longitude 20 to 30, latitude 43.5 to 48.5.
   - 2026-11-29 (W5-5): the Caddy per-IP limit is 120 per minute per IP **per path** (three zones), not shared across the three auth paths. Reason: the faculty NAT must not let refreshes lock out sign-in.
   - 2026-11-29 (W5-6): monitoring image pins wait for the 14-day rule (node-exporter 1.13.1 from 2026-12-03, cAdvisor 0.61.1 and postgres-exporter 0.21.1 from 2026-12-02); all tags are re-checked on the install day.
+  - 2026-11-29 (W5-4): `DELETE /me` during a paused season subtracts the user's points and recomputes owners at once, publishing any flip; this is the one exception to Q4's ownership freeze. Reason: deletions are rare, and the flip follows from the data being gone, not from play; deferring would need a recompute on unpause.
   - Q13: Caddy per-IP limits only on `/v1/auth/otp`, `/v1/auth/verify`, `/v1/auth/refresh`, 120 per minute per IP.
 - **Pair and phone checks:** the Week 4 pair check and exit, the battery runs, the 9.3 threshold check, the share card from a real session. Not claimed until done.
 - **Surprises from the deploy:** field names, time zones, auth edges, memory.
