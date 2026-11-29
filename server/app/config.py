@@ -79,6 +79,9 @@ class Settings(BaseSettings):
     log_level: LogLevel = "INFO"
     database_url: SecretStr | None = None
     valkey_url: SecretStr | None = None
+    # Celery broker and results (W5-3): the Valkey of ``valkey_url`` with this database index
+    # instead of its own, so the queues never mix with the leaderboard keys.
+    celery_valkey_db: int = Field(default=1, ge=0, le=15)
 
     # Sign-in (plan 7.9). Comma-separated list in the environment, compared lower-case.
     allowed_email_domains: Annotated[tuple[str, ...], NoDecode] = ("student.upt.ro",)
@@ -123,6 +126,11 @@ class Settings(BaseSettings):
     geofence_radius_m: int = Field(default=30, ge=1, le=1000)
     geofence_max_accuracy_m: int = Field(default=50, ge=1, le=1000)
 
+    # Admin panel (W5-1, ``app.admin``): signs its session cookie (32 bytes as hex). Only the
+    # admin service needs it; the team-IP allowlist lives in Caddy, not here.
+    admin_session_key: SecretStr | None = None
+    admin_session_ttl_s: int = Field(default=1800, ge=60, le=DAY_S)
+
     @field_validator("allowed_email_domains", mode="before")
     @classmethod
     def _split_domains(cls, value: object) -> object:
@@ -161,6 +169,11 @@ class Settings(BaseSettings):
     @classmethod
     def _check_qr_key(cls, value: SecretStr | None) -> SecretStr | None:
         return _hex32(value, "qr_hmac_key")
+
+    @field_validator("admin_session_key")
+    @classmethod
+    def _check_admin_key(cls, value: SecretStr | None) -> SecretStr | None:
+        return _hex32(value, "admin_session_key")
 
     @field_validator("acs_access_key")
     @classmethod

@@ -34,12 +34,27 @@ from sqlalchemy.dialects.postgresql import (
     ExcludeConstraint,
     Range,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.dialects.postgresql import base as postgresql_base
+from sqlalchemy.orm import Mapped, mapped_column, query_expression
+from sqlalchemy.types import UserDefinedType
 
 from app.constants import OTP_MAX_ATTEMPTS
 from app.db.base import Base
 
 GEN_UUID = text("gen_random_uuid()")
+
+
+class Xid8(UserDefinedType[int]):
+    """PostgreSQL ``xid8`` (a 64-bit transaction id); SQLAlchemy has no type for it."""
+
+    cache_ok = True
+
+    def get_col_spec(self, **kw: Any) -> str:
+        return "xid8"
+
+
+# Reflection (``alembic check``) then knows the type and compares it instead of warning.
+postgresql_base.ischema_names["xid8"] = Xid8
 
 
 def _uuid_pk() -> Mapped[uuid.UUID]:
@@ -62,6 +77,10 @@ class User(Base):
     # for rows created before 0002; the API never creates a user without them.
     terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     age_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Admin panel access (0008_w5_admin). Set only by SQL on the VM, never through the API.
+    is_admin: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # Not a column: the admin panel's flag count, loaded only with ``with_expression``.
+    flags: Mapped[int | None] = query_expression()
 
 
 class Device(Base):
@@ -103,6 +122,9 @@ class Season(Base):
 
     id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
     active_during: Mapped[Range[datetime]] = mapped_column(TSTZRANGE())
+    # Written only by ``app.seasons.state.set_paused`` (0008_w5_admin).
+    paused: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # 0009_w5_jobs
 
 
 class TeamMembership(Base):
@@ -301,6 +323,9 @@ class FraudFlag(Base):
             postgresql_where=text("resolved_at IS NULL"),
         ),
         Index("ix_fraud_flag_user_id", "user_id"),  # 0005_fk_indexes
+        CheckConstraint(
+            "char_length(resolution_note) <= 500", name="resolution_note_length"
+        ),  # 0008_w5_admin
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
@@ -310,6 +335,8 @@ class FraudFlag(Base):
     rule: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = _created_at()
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set with ``resolved_at`` in the admin panel (0008_w5_admin); data about the user, exported.
+    resolution_note: Mapped[str | None] = mapped_column(Text)
 
 
 class TeamBuildingScore(Base):
@@ -336,6 +363,21 @@ class BuildingClaim(Base):
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class SeasonResult(Base):
+    """The snapshot written once by ``close_season`` (``GET /v1/seasons/{id}/results``).
+
+    ``teams``: ``[{team_id, code, points, buildings_owned, rank}]``, best rank first;
+    ``buildings``: ``[{building_id, owner_team_id}]`` by building id. No user data.
+    """
+
+    __tablename__ = "season_result"
+
+    season_id: Mapped[int] = mapped_column(ForeignKey("season.id"), primary_key=True)
+    closed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    teams: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    buildings: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+
+
 class GameEvent(Base):
     """An event written inside the transaction that caused it (plan 7.2.1)."""
 
@@ -353,6 +395,8 @@ class GameEvent(Base):
     to_team: Mapped[int | None] = mapped_column(Integer)
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'"))
     created_at: Mapped[datetime] = _created_at()
+    # The writing transaction (feed fix, 0009_w5_jobs): see ``app.events.feed.events_after``.
+    txid: Mapped[int] = mapped_column(Xid8(), server_default=text("pg_current_xact_id()"))
 
 
 class LandingScan(Base):
@@ -381,3 +425,25 @@ class LandingScan(Base):
     points: Mapped[int] = mapped_column(Integer)
     scanned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created_at()
+
+
+class ClassifierConfig(Base):
+    """A version of the phone classifier's thresholds (0008_w5_admin, ``GET /v1/config``).
+
+    At most one row is active (partial unique index). Old rows stay, so a rollback is one
+    activation. The server's own plausibility bounds do not read this table (decision Q7).
+    """
+
+    __tablename__ = "classifier_config"
+    __table_args__ = (
+        Index(
+            "ix_classifier_config_active", "active", unique=True, postgresql_where=text("active")
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
+    version: Mapped[str] = mapped_column(Text, unique=True)
+    thresholds: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    active: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    created_at: Mapped[datetime] = _created_at()
+    created_by_hash: Mapped[str | None] = mapped_column(Text)

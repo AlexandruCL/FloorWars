@@ -163,8 +163,8 @@ def test_no_gap_and_no_duplicate_at_the_replay_live_edge(
 def test_a_lower_id_committed_after_the_replay_is_delivered(
     world: World, vk: ValkeyClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Ids are assigned before commit: #9 commits after the replay sent #10. Live #9 is delivered
-    once; a live repeat of the replayed #10 is dropped."""
+    """Ids are assigned before commit: #9 commits after #10. The replay holds #10 back while #9 is
+    in flight (the xid8 feed filter), so both arrive live, once each, #9 first."""
     user = world.climber("AC")
     real_page = ws._page
     ids: dict[str, int] = {}
@@ -190,10 +190,11 @@ def test_a_lower_id_committed_after_the_replay_is_delivered(
 
     monkeypatch.setattr(ws, "_page", page)
     with world.client.websocket_connect("/v1/ws", headers=user.headers) as socket:
-        assert _ids(socket, 1) == [ids["replayed"]]
+        first = _ids(socket, 1)  # #9 first (replay or live), each event exactly once
         assert ids["late"] < ids["replayed"]
-        last = live_flip(world, vk)  # sentinel: a lost #9 fails here instead of blocking
-        assert _ids(socket, 1) == [ids["late"]]
+        assert first == [ids["late"]]
+        last = live_flip(world, vk)  # sentinel: a lost #10 fails here instead of blocking
+        assert _ids(socket, 1) == [ids["replayed"]]
         assert _ids(socket, 1) == [last]
 
 
