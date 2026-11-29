@@ -17,7 +17,9 @@ x-logging: &logging
 
 services:
   caddy:
-    image: caddy:2
+    # Own image with caddy-ratelimit (infra/caddy/Dockerfile), built in CI. :main is the newest
+    # build of main; the stock caddy:2 cannot read the Caddyfile (rate_limit).
+    image: ${CADDY_IMAGE:-ghcr.io/alexandrucl/floorwars-caddy}:${CADDY_TAG:-main}
     restart: unless-stopped
     ports:
       - "80:80"
@@ -26,8 +28,14 @@ services:
     environment:
       DOMAIN: ${DOMAIN:-}
       ACME_EMAIL: ${ACME_EMAIL:-}
-      GRAFANA_DOMAIN: ${GRAFANA_DOMAIN:-}
-      TEAM_IPS: ${TEAM_IPS:-}
+      # Admin panel site (W5-1): its host name and the team IPs (space-separated CIDRs) allowed
+      # to reach it. From infra/.env on the VM, never committed. The defaults (a name nobody
+      # owns, TEST-NET-1) let nobody in; they must live here, because an EMPTY value would make
+      # the whole Caddyfile fail to parse and take the API site down with it.
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN:-admin.invalid}
+      ADMIN_ALLOWED_IPS: ${ADMIN_ALLOWED_IPS:-192.0.2.1/32}
+      GRAFANA_DOMAIN: ${GRAFANA_DOMAIN:-grafana.invalid} # an EMPTY value breaks the Caddyfile, as for ADMIN_DOMAIN
+      TEAM_IPS: ${TEAM_IPS:-192.0.2.1/32}
     secrets:
       - grafana_basic_hash
     volumes:
@@ -95,6 +103,46 @@ services:
       - no-new-privileges:true
     logging: *logging
 
+  # Admin panel (W5-1, plan 7.1): SQLAdmin only, same image as api, its own ASGI app
+  # (app.admin.main). No ports: Caddy proxies the admin site to it from the team IPs only.
+  admin:
+    image: ${API_IMAGE:-ghcr.io/alexandrucl/floorwars-api}:${API_TAG:?set API_TAG to the git sha to run}
+    restart: unless-stopped
+    command: ["uvicorn", "app.admin.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      FLOORWARS_ENV: ${FLOORWARS_ENV:-prod}
+      FLOORWARS_LOG_LEVEL: ${FLOORWARS_LOG_LEVEL:-INFO}
+      FORWARDED_ALLOW_IPS: ${APP_SUBNET:-172.29.40.0/24} # client IP for the sign-in rate limits
+      FLOORWARS_MAIL_BACKEND: ${FLOORWARS_MAIL_BACKEND:-acs}
+      FLOORWARS_ACS_ENDPOINT: ${FLOORWARS_ACS_ENDPOINT:-}
+      FLOORWARS_MAIL_FROM: ${FLOORWARS_MAIL_FROM:-}
+      FLOORWARS_ALLOWED_EMAIL_DOMAINS: ${FLOORWARS_ALLOWED_EMAIL_DOMAINS:-student.upt.ro}
+    # No jwt_signing_key or qr_hmac_key: the panel issues no API tokens and signs no stickers.
+    secrets:
+      - source: database_url
+        target: floorwars_database_url
+      - source: valkey_url
+        target: floorwars_valkey_url
+      - source: acs_access_key
+        target: floorwars_acs_access_key
+      - source: admin_session_key
+        target: floorwars_admin_session_key
+    networks:
+      - app
+      - data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
   # One-off migrations (plan 7.7): `compose --profile tools run --rm migrate alembic upgrade head`.
   # Same image as api, but its floorwars_database_url is the migration role's URL (DDL rights).
   # Only on the data network: no internet, no published ports.
@@ -114,19 +162,61 @@ services:
       - no-new-privileges:true
     logging: *logging
 
+  # Celery worker with beat in the same process (W5-3, decided 2026-11-28, Q8): season close
+  # every minute, partitions and retention daily (app/jobs/worker.py). Same image as api. Its
+  # floorwars_database_url is the migration role's URL: partitions are created and dropped with
+  # DDL. Only on the data network (Postgres, Valkey); no ports, no internet.
+  worker:
+    image: ${API_IMAGE:-ghcr.io/alexandrucl/floorwars-api}:${API_TAG:?set API_TAG to the git sha to run}
+    restart: unless-stopped
+    command:
+      ["celery", "-A", "app.jobs.worker", "worker", "-B", "--concurrency", "1",
+       "-s", "/tmp/celerybeat-schedule"]
+    environment:
+      FLOORWARS_LOG_LEVEL: ${FLOORWARS_LOG_LEVEL:-INFO}
+    secrets:
+      - source: migration_database_url
+        target: floorwars_database_url
+      - source: valkey_url
+        target: floorwars_valkey_url
+    networks:
+      - data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    healthcheck:
+      disable: true # the image's HEALTHCHECK probes the API's /healthz
+    mem_limit: 384m # 4 GiB VM: one beat, one pool process
+    read_only: true
+    tmpfs:
+      - /tmp # beat's schedule file
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
   postgres:
-    image: postgis/postgis:18-3.6
+    # Own image: postgis 18-3.6 plus pgBackRest (infra/postgres/Dockerfile), built in CI.
+    image: ${POSTGRES_IMAGE:-ghcr.io/alexandrucl/floorwars-postgres}:${POSTGRES_TAG:-main}
     restart: unless-stopped
     environment:
       POSTGRES_DB: floorwars
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      # WAL archiving to Azure Blob (plan 7.7) is on only when the account is set (infra/.env).
+      BACKUP_AZURE_ACCOUNT: ${BACKUP_AZURE_ACCOUNT:-}
+      BACKUP_AZURE_CONTAINER: ${BACKUP_AZURE_CONTAINER:-floorwars-backup}
     secrets:
       - postgres_password
+      - pgbackrest_azure_key
+      - pgbackrest_cipher_pass
     # PG 18 images keep PGDATA at /var/lib/postgresql/18/docker; mount the parent so a
     # future major upgrade (pg_upgrade --link) can live next to it. DATA_DIR is the
     # encrypted Azure data disk.
     volumes:
       - ${DATA_DIR:-/srv/floorwars/data}/postgres:/var/lib/postgresql
+      - backup-textfile:/textfile # backup-age metric, read by node_exporter
     shm_size: 256m
     networks:
       - data
@@ -173,9 +263,6 @@ services:
     logging: *logging
 
   # Later weeks (placeholders only, not services yet):
-  # worker:     Celery worker, same image as api, networks app + data (Week 2/4).
-  # scheduler:  Celery beat (Week 4).
-  # admin:      SQLAdmin, reachable only from team IPs through Caddy (Week 5).
   # backup:     pgBackRest to Azure Blob (Week 5, plan 7.7).
 
   # ---- Monitoring (plan 7.8, W5-6). Nothing here publishes a port; Grafana is reached through
@@ -343,12 +430,12 @@ volumes:
   caddy-data: {}
   caddy-config: {}
   valkey-data: {}
+  backup-textfile: {} # floorwars_backup.prom, written by infra/backup/backup.sh
   prometheus-data: {}
   alertmanager-data: {}
   grafana-data: {}
   loki-data: {}
   alloy-data: {}
-  # backup-textfile: declared by the W5-7 branch (postgres writes /textfile/floorwars_backup.prom)
 
 # Files written by deploy.sh (SOPS-decrypted, mode 0400) into SECRETS_DIR on tmpfs.
 secrets:
@@ -360,6 +447,10 @@ secrets:
     file: ${SECRETS_DIR:-/run/secrets/floorwars}/postgres_password
   valkey_password:
     file: ${SECRETS_DIR:-/run/secrets/floorwars}/valkey_password
+  pgbackrest_azure_key:
+    file: ${SECRETS_DIR:-/run/secrets/floorwars}/pgbackrest_azure_key
+  pgbackrest_cipher_pass:
+    file: ${SECRETS_DIR:-/run/secrets/floorwars}/pgbackrest_cipher_pass
   jwt_signing_key:
     file: ${SECRETS_DIR:-/run/secrets/floorwars}/jwt_signing_key
   qr_hmac_key:
@@ -368,6 +459,8 @@ secrets:
     file: ${SECRETS_DIR:-/run/secrets/floorwars}/acs_access_key
   migration_database_url:
     file: ${SECRETS_DIR:-/run/secrets/floorwars}/migration_database_url
+  admin_session_key: # 64 hex characters; signs the admin panel's session cookie
+    file: ${SECRETS_DIR:-/run/secrets/floorwars}/admin_session_key
   discord_webhook_url:
     file: ${SECRETS_DIR:-/run/secrets/floorwars}/discord_webhook_url
   grafana_admin_password:

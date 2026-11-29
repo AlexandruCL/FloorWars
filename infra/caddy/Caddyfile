@@ -16,6 +16,9 @@
 			wrap json
 		}
 	}
+
+	# rate_limit is not in Caddy's default handler order; it must run before the proxy.
+	order rate_limit before reverse_proxy
 }
 
 (security_headers) {
@@ -39,9 +42,37 @@
 	@internal path /metrics /metrics/*
 	respond @internal 404
 
-	# TODO (Week 5, plan 7.4/7.11): per-IP request limits. Needs a Caddy build with the
-	# rate_limit plugin (github.com/mholt/caddy-ratelimit) via xcaddy; the stock caddy:2
-	# image has no rate limiter. Per-user limits are a Valkey token bucket in the API.
+	# Per-IP limit on the unauthenticated auth paths only (decision Q13, 2026-11-28). Players on
+	# the faculty Wi-Fi share one NAT address, so 120/min per path is for the whole faculty;
+	# authenticated paths have per-user Valkey buckets in the API instead. One zone per path
+	# (decided 2026-11-29). Over the limit: 429 + Retry-After.
+	# Needs the custom image (infra/caddy/Dockerfile); the stock caddy:2 refuses this file.
+	rate_limit {
+		zone auth_otp_per_ip {
+			match {
+				path /v1/auth/otp
+			}
+			key {remote_host}
+			events 120
+			window 1m
+		}
+		zone auth_verify_per_ip {
+			match {
+				path /v1/auth/verify
+			}
+			key {remote_host}
+			events 120
+			window 1m
+		}
+		zone auth_refresh_per_ip {
+			match {
+				path /v1/auth/refresh
+			}
+			key {remote_host}
+			events 120
+			window 1m
+		}
+	}
 
 	# FastAPI buffers the whole body before it checks the token, and the app has no size limit
 	# of its own, so the cap lives here. 1MB is 1,000,000 bytes. Over it: 413 from this proxy.
@@ -92,16 +123,37 @@
 	}
 }
 
-# Later (Week 5): admin panel, team IPs only (plan 7.1). The Grafana site is below.
-# {$ADMIN_DOMAIN} {
-# 	import security_headers
-# 	@team remote_ip <TEAM_IP_1>/32 <TEAM_IP_2>/32
-# 	handle @team {
-# 		reverse_proxy admin:8000
-# 	}
-# 	respond 403
-# }
-#
+# Admin panel (W5-1, plan 7.1): the `admin` service, team IPs only, everything else 403.
+# ADMIN_DOMAIN and ADMIN_ALLOWED_IPS (space-separated CIDRs) come from infra/.env, never committed.
+# Unset, the site is admin.invalid and the allowlist is TEST-NET-1, which matches nobody.
+# The panel also needs an admin sign-in (e-mail code, user.is_admin) behind this.
+{$ADMIN_DOMAIN:admin.invalid} {
+	# security_headers, except a CSP that lets SQLAdmin load its own CSS, JS and fonts
+	# (/admin/statics) and run its inline scripts and styles.
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
+		Permissions-Policy "geolocation=(), camera=(), microphone=()"
+		-Server
+		-Via
+	}
+	@team remote_ip {$ADMIN_ALLOWED_IPS:192.0.2.1/32}
+	handle @team {
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy admin:8000
+	}
+	respond 403
+	log {
+		output stdout
+		format json
+	}
+}
+
 # Grafana (W5-6): team IPs only, then basic auth (hash in a secret file), then Grafana's own
 # login. GRAFANA_DOMAIN unset: the .localhost fallback is served with Caddy's internal CA only.
 # TEAM_IPS is a space-separated list of CIDRs from infra/.env.

@@ -11,6 +11,7 @@ from app.api.v1 import (
     auth,
     buildings,
     checkins,
+    config,
     events,
     landing,
     leaderboards,
@@ -33,6 +34,7 @@ _FEATURE_ROUTERS = (
     events.router,
     ws.router,
     landing.router,
+    config.router,
 )
 
 router = APIRouter(prefix="/v1")

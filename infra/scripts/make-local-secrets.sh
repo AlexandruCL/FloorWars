@@ -48,6 +48,7 @@ put_missing valkey_url "redis://:${vk_pw}@valkey:6379/0"
 put_missing migration_database_url "$pg_url"
 put_missing jwt_signing_key "$(rand_hex)$(rand_hex)"
 put_missing qr_hmac_key "$(rand_hex)$(rand_hex)"
+put_missing admin_session_key "$(rand_hex)$(rand_hex)"
 # Must be base64 (the settings validate it); mail_backend=log never uses it.
 acs_placeholder="bG9jYWwtcGxhY2Vob2xkZXItbm90LWEtcmVhbC1rZXk="
 # Repair the non-base64 placeholder that older versions of this script wrote.

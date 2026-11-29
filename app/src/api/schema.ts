@@ -435,7 +435,10 @@ export interface paths {
          *     transaction the user's points are subtracted from their teams' building scores and the owners
          *     of the affected buildings are recomputed, so a building can flip (a building_flipped event is
          *     published as for a claim). The user disappears from the leaderboards, and the user's open
-         *     sockets are closed. The access token stops working at once (401 afterwards).
+         *     sockets are closed. The access token stops working at once (401 afterwards). Seasons that
+         *     are already closed keep their scores and owners (their results snapshot is final). Pending
+         *     sign-in codes for the user's e-mail are deleted too. 503 when the user's lock cannot be taken in
+         *     time; retry after Retry-After.
          */
         delete: operations["deleteMe"];
         options?: never;
@@ -598,8 +601,12 @@ export interface components {
             segments: Record<string, never>[];
             /** @description Every landing scan with its building, points and scanned_at. */
             landing_scans: Record<string, never>[];
-            /** @description Anti-cheat flags on the user's segments (rule, created_at, resolved_at). */
+            /** @description Anti-cheat flags on the user's segments (rule, created_at, resolved_at, resolution_note, the admin's note or null). */
             fraud_flags: Record<string, never>[];
+            /** @description The user's sign-in sessions (refresh tokens) without the token hash, such as device, created_at, expires_at and revoked_at. */
+            sessions: Record<string, never>[];
+            /** @description The user's upload receipts (idempotency records) with their status and times. */
+            receipts: Record<string, never>[];
         };
         JoinRequest: {
             team_id: number;
@@ -870,11 +877,11 @@ export interface components {
                 stairs_vert_speed_min_mps: number;
                 /** @example 0.9 */
                 stairs_vert_speed_max_mps: number;
-                /** @example 1 */
+                /** @example 0.5 */
                 elevator_vert_speed_min_mps: number;
                 /** @example 4 */
                 stairs_steps_per_m_min: number;
-                /** @example 8 */
+                /** @example 10 */
                 stairs_steps_per_m_max: number;
                 /** @example 1 */
                 elevator_steps_per_m_max: number;
@@ -1594,6 +1601,7 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     openWebSocket: {
