@@ -9,6 +9,7 @@ const TOKENS = 'floorwars.auth';
 const DEVICE = 'floorwars.device';
 const TEAM = 'floorwars.team';
 const ONBOARDING = 'floorwars.onboarding';
+const ACCESSIBLE = 'floorwars.accessible';
 
 type Stored = { access: string; refresh: string };
 
@@ -67,6 +68,19 @@ export async function markOnboardingSeen(): Promise<void> {
   await Keychain.setGenericPassword('seen', '1', { service: ONBOARDING });
 }
 
+// "I can't use stairs": landing scans are offered on Climb on any phone. Cleared by endSession.
+export async function getAccessibleMode(): Promise<boolean> {
+  return (await Keychain.getGenericPassword({ service: ACCESSIBLE })) !== false;
+}
+
+export async function setAccessibleMode(on: boolean): Promise<void> {
+  if (on) {
+    await Keychain.setGenericPassword('on', '1', { service: ACCESSIBLE });
+  } else {
+    await Keychain.resetGenericPassword({ service: ACCESSIBLE });
+  }
+}
+
 // Random v4 id kept for the install; it is an identifier, not a secret, so Math.random is enough.
 export async function getDeviceId(): Promise<string> {
   const stored = await Keychain.getGenericPassword({ service: DEVICE });
@@ -116,5 +130,6 @@ export async function endSession(
   }
   await Keychain.resetGenericPassword({ service: TOKENS });
   await Keychain.resetGenericPassword({ service: TEAM });
+  await Keychain.resetGenericPassword({ service: ACCESSIBLE });
   onSessionEnded?.();
 }

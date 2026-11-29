@@ -23,7 +23,8 @@ import {
 import { BuildingDrawing, type Replay } from '../standings/BuildingDrawing';
 import { standingsOrder } from '../standings/facade';
 import { fightLine } from '../standings/fight';
-import { hasBarometer } from '../landing/landingScan';
+import { getAccessibleMode } from '../auth/session';
+import { ACCESSIBLE_SUBTITLE, hasBarometer } from '../landing/landingScan';
 import { FloorSensors } from '../native/floorSensors';
 import type {
   ActiveCheckin,
@@ -60,18 +61,21 @@ type Snapshot = {
   checkin: ActiveCheckin | null | undefined; // undefined: unknown, null: none
   pending: number | null;
   ignoringBattery: boolean | null;
+  accessible: boolean; // "I can't use stairs" (You tab)
 };
 const TICK_MS = 30_000;
 
 async function read(): Promise<Snapshot> {
-  const [status, checkin, pending, battery] = await Promise.allSettled([
-    FloorSensors.getStatus(),
-    FloorSensors.getActiveCheckin(),
-    FloorSensors.getPendingCount(),
-    Platform.OS === 'android'
-      ? FloorSensors.isIgnoringBatteryOptimizations()
-      : Promise.resolve(true),
-  ]);
+  const [status, checkin, pending, battery, accessible] =
+    await Promise.allSettled([
+      FloorSensors.getStatus(),
+      FloorSensors.getActiveCheckin(),
+      FloorSensors.getPendingCount(),
+      Platform.OS === 'android'
+        ? FloorSensors.isIgnoringBatteryOptimizations()
+        : Promise.resolve(true),
+      getAccessibleMode(),
+    ]);
   const value = <T,>(r: PromiseSettledResult<T>) =>
     r.status === 'fulfilled' ? r.value : null;
   return {
@@ -79,6 +83,7 @@ async function read(): Promise<Snapshot> {
     checkin: checkin.status === 'fulfilled' ? checkin.value : undefined,
     pending: value(pending),
     ignoringBattery: value(battery),
+    accessible: value(accessible) ?? false,
   };
 }
 
@@ -333,10 +338,11 @@ export function HomeScreen({ navigation }: Props) {
   // Status speaks only when something needs the player, most urgent first, at most two.
   const notices: NoticeProps[] = [];
   if (snap && !unreadable) {
-    if (noBarometer) {
+    if (noBarometer || snap.accessible) {
       notices.push({
-        message:
-          "This phone can't measure height. Scan the sticker on a stair landing after you climb.",
+        message: noBarometer
+          ? "This phone can't measure height. Scan the sticker on a stair landing after you climb."
+          : ACCESSIBLE_SUBTITLE,
         action: {
           title: 'Scan stair sticker',
           onPress: () => navigation.navigate('LandingScan'),

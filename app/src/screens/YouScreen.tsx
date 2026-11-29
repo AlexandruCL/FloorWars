@@ -11,9 +11,14 @@ import type { CompositeScreenProps } from '@react-navigation/native';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { revokeRefreshToken } from '../auth/logout';
-import { endSession } from '../auth/session';
+import {
+  endSession,
+  getAccessibleMode,
+  setAccessibleMode,
+} from '../auth/session';
 import { seasonText, useMe } from '../data/myTeam';
 import { clock, failureMessage, ReadState, useRead } from '../data/useRead';
+import { ACCESSIBLE_SUBTITLE } from '../landing/landingScan';
 import { ClimbStatus, climbDetail, statusWord } from '../history/ClimbStatus';
 import { fetchSegmentPage } from '../history/today';
 import { FloorSensors } from '../native/floorSensors';
@@ -90,6 +95,10 @@ function useBatteryAllowed(): boolean | null {
 // Your season and settings (DESIGN.md section 10).
 export function YouScreen({ navigation }: Props) {
   const battery = useBatteryAllowed();
+  const [accessible, setAccessible] = useState(false);
+  useEffect(() => {
+    getAccessibleMode().then(setAccessible, () => {});
+  }, []);
   const me = useMe();
   const recent = useRead('history:first', () => fetchSegmentPage());
   const team = me.data?.team;
@@ -173,6 +182,17 @@ export function YouScreen({ navigation }: Props) {
             onPress={() => FloorSensors.openBatteryOptimizationSettings()}
           />
         )}
+        <Row
+          title="I can't use stairs"
+          subline={ACCESSIBLE_SUBTITLE}
+          checked={accessible}
+          onPress={() => {
+            setAccessible(!accessible);
+            setAccessibleMode(!accessible).catch(() =>
+              setAccessible(accessible),
+            );
+          }}
+        />
         <Row
           title="How FloorWars works"
           onPress={() => navigation.navigate('Onboarding')}

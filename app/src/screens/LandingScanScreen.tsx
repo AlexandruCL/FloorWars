@@ -4,7 +4,9 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { CheckinDeps } from '../checkin/deps';
 import { deviceLibs } from '../checkin/deviceLibs';
 import { errorMessage } from '../checkin/state';
+import { getAccessibleMode } from '../auth/session';
 import {
+  ACCESSIBLE_SUBTITLE,
   cooldownMsLeft,
   submitLandingScan,
   type ScanResult,
@@ -23,11 +25,13 @@ export function LandingScanScreen({ navigation, deps = deviceLibs }: Props) {
   const [checkin, setCheckin] = useState<ActiveCheckin | null | undefined>();
   const [scanning, setScanning] = useState(false);
   const [denied, setDenied] = useState(false);
+  const [accessible, setAccessible] = useState(false);
   const [result, setResult] = useState<ScanResult | null>(null);
   // The scanner fires on every frame that holds a code; only the first one counts.
   const busy = useRef(false);
 
   useEffect(() => {
+    getAccessibleMode().then(setAccessible, () => {});
     FloorSensors.getActiveCheckin()
       .then(c => setCheckin(c && c.valid_until_ms > Date.now() ? c : null))
       .catch(() => setCheckin(null));
@@ -85,8 +89,9 @@ export function LandingScanScreen({ navigation, deps = deviceLibs }: Props) {
     <Screen>
       <Heading>{`Scan at the stairs of ${name}`}</Heading>
       <Body>
-        Your phone has no barometer, so it can't measure climbs. Scan the
-        sticker on a stair landing instead.
+        {accessible
+          ? ACCESSIBLE_SUBTITLE
+          : "Your phone has no barometer, so it can't measure climbs. Scan the sticker on a stair landing instead."}
       </Body>
       {scanning && (
         <>

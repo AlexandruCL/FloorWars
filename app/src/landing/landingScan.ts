@@ -4,6 +4,10 @@ import type { FloorSensorsStatus } from '../native/NativeFloorSensors';
 import { notifyFlips } from '../sync/syncWorker';
 
 export const LANDING_SCAN_COOLDOWN_MS = 600_000;
+
+// The accessible-mode row's subtitle (You tab); Climb and the scan screen repeat it as their explanation.
+export const ACCESSIBLE_SUBTITLE =
+  'Scan the sticker on a stair landing instead of climbing. Each scan counts for your team.';
 const MAX_TOKEN_LEN = 512;
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;

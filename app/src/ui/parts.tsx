@@ -12,6 +12,7 @@ import {
   ScrollView,
   StyleSheet,
   Modal,
+  Switch,
   Text,
   View,
 } from 'react-native';
@@ -232,14 +233,18 @@ export function Row({
   value,
   onPress,
   danger,
+  checked,
 }: {
   title: string;
   subline?: string;
   value?: string;
   onPress?: () => void;
   danger?: boolean;
+  // Defined: a setting that takes effect now. The row is a switch and onPress toggles it.
+  checked?: boolean;
 }) {
   const press = usePressScale();
+  const accent = useContext(AccentContext);
   const body = (
     <>
       <View style={styles.rowText}>
@@ -249,7 +254,17 @@ export function Row({
         {subline ? <Text style={styles.subline}>{subline}</Text> : null}
       </View>
       {value ? <Text style={styles.rowValue}>{value}</Text> : null}
-      {onPress && !danger ? (
+      {checked !== undefined ? (
+        <Switch
+          value={checked}
+          onValueChange={onPress}
+          trackColor={{
+            false: colors.sunken,
+            true: accent?.tone ?? colors.chalk,
+          }}
+          thumbColor={colors.night}
+        />
+      ) : onPress && !danger ? (
         <Pictogram name="chevron" size={20} color={colors.chalkFaint} />
       ) : null}
     </>
@@ -257,7 +272,8 @@ export function Row({
   return onPress ? (
     <Animated.View style={press.style}>
       <Pressable
-        accessibilityRole="button"
+        accessibilityRole={checked === undefined ? 'button' : 'switch'}
+        accessibilityState={checked === undefined ? undefined : { checked }}
         onPress={onPress}
         onPressIn={press.onPressIn}
         onPressOut={press.onPressOut}
