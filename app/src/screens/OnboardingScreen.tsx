@@ -44,7 +44,9 @@ export function OnboardingScreen({
           <Body>
             Walk, don't run. Points come from steps, never from speed: a slow
             climb scores the same as a fast one. Hold the handrail, and stop if
-            you feel unwell. Taking the elevator is fine. It just doesn't score.
+            you feel unwell. Taking the elevator is fine. FloorWars counts stair
+            climbs. If you can't use stairs, turn on "I can't use stairs" on the
+            You tab and scan the stair stickers instead.
           </Body>
           <Button title="Next" onPress={next} />
         </>

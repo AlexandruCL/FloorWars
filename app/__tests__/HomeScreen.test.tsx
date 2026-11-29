@@ -6,7 +6,7 @@ import {
 } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 import { api } from '../src/api/client';
-import { clearReadCache, clock } from '../src/data/useRead';
+import { clearReadCache, clock, MESSAGES } from '../src/data/useRead';
 import { FloorSensors } from '../src/native/floorSensors';
 import { HomeScreen } from '../src/screens/HomeScreen';
 import { hoursLeftMs, showBatteryHint } from '../src/screens/homeStatus';
@@ -152,7 +152,9 @@ test('the building name falls back to the check-in, then to its number', async (
   );
   await show();
   expect(await screen.findByText('Tower A')).toBeTruthy();
-  expect(await screen.findByText(/Standings can't be loaded/)).toBeTruthy();
+  expect((await screen.findAllByText(MESSAGES.offline)).length).toBeGreaterThan(
+    0,
+  );
 });
 
 test('not checked in: pick a building, or scan the entrance code', async () => {

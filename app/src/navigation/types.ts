@@ -4,6 +4,7 @@ export type AuthStackParamList = {
   Email: undefined;
   Otp: { email: string };
   Team: undefined;
+  Privacy: undefined;
 };
 
 export type TabParamList = {
@@ -22,6 +23,7 @@ export type MainStackParamList = {
   History: undefined;
   LandingScan: undefined;
   Onboarding: undefined;
+  Privacy: undefined;
 };
 
 export type RootStackParamList = {

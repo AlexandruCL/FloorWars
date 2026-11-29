@@ -58,6 +58,7 @@ jest.mock('./src/native/NativeFloorSensors', () => ({
     markRejected: jest.fn(() => Promise.resolve()),
     getPendingCount: jest.fn(() => Promise.resolve(0)),
     clearPending: jest.fn(() => Promise.resolve()),
+    deleteCacheFile: jest.fn(() => Promise.resolve()),
     isIgnoringBatteryOptimizations: jest.fn(() => Promise.resolve(true)),
     openBatteryOptimizationSettings: jest.fn(),
     configureRealtime: jest.fn(),

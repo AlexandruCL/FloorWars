@@ -16,7 +16,7 @@ import { api } from '../api/client';
 import { PickCheckin } from '../checkin/PickCheckin';
 import { seasonText, useMe } from '../data/myTeam';
 import { PausedNotice } from '../season/paused';
-import { clock, useRead } from '../data/useRead';
+import { clock, failureMessage, useRead } from '../data/useRead';
 import { localMidnight, todayFigures } from '../history/today';
 import {
   FLOOR_EQUIVALENT_LABEL,
@@ -25,7 +25,8 @@ import {
 import { BuildingDrawing, type Replay } from '../standings/BuildingDrawing';
 import { standingsOrder } from '../standings/facade';
 import { fightLine } from '../standings/fight';
-import { hasBarometer } from '../landing/landingScan';
+import { getAccessibleMode } from '../auth/session';
+import { ACCESSIBLE_SUBTITLE, hasBarometer } from '../landing/landingScan';
 import { FloorSensors } from '../native/floorSensors';
 import type {
   ActiveCheckin,
@@ -63,18 +64,21 @@ type Snapshot = {
   checkin: ActiveCheckin | null | undefined; // undefined: unknown, null: none
   pending: number | null;
   ignoringBattery: boolean | null;
+  accessible: boolean; // "I can't use stairs" (You tab)
 };
 const TICK_MS = 30_000;
 
 async function read(): Promise<Snapshot> {
-  const [status, checkin, pending, battery] = await Promise.allSettled([
-    FloorSensors.getStatus(),
-    FloorSensors.getActiveCheckin(),
-    FloorSensors.getPendingCount(),
-    Platform.OS === 'android'
-      ? FloorSensors.isIgnoringBatteryOptimizations()
-      : Promise.resolve(true),
-  ]);
+  const [status, checkin, pending, battery, accessible] =
+    await Promise.allSettled([
+      FloorSensors.getStatus(),
+      FloorSensors.getActiveCheckin(),
+      FloorSensors.getPendingCount(),
+      Platform.OS === 'android'
+        ? FloorSensors.isIgnoringBatteryOptimizations()
+        : Promise.resolve(true),
+      getAccessibleMode(),
+    ]);
   const value = <T,>(r: PromiseSettledResult<T>) =>
     r.status === 'fulfilled' ? r.value : null;
   return {
@@ -82,6 +86,7 @@ async function read(): Promise<Snapshot> {
     checkin: checkin.status === 'fulfilled' ? checkin.value : undefined,
     pending: value(pending),
     ignoringBattery: value(battery),
+    accessible: value(accessible) ?? false,
   };
 }
 
@@ -129,9 +134,7 @@ function Today({ onPress }: { onPress: () => void }) {
   const f = today.data;
   if (!f) {
     return today.failure ? (
-      <Text style={styles.meta}>
-        {"Today's climbs can't be loaded right now."}
-      </Text>
+      <Text style={styles.meta}>{failureMessage(today.failure)}</Text>
     ) : null;
   }
   const floors = floorEquivalent(f.steps);
@@ -203,9 +206,7 @@ function YourBuilding({
       {data ? (
         <Body>{fightLine(teams, owner, mine)}</Body>
       ) : standings.failure ? (
-        <Text style={styles.meta}>
-          {"Standings can't be loaded right now. Pull down to try again."}
-        </Text>
+        <Text style={styles.meta}>{failureMessage(standings.failure)}</Text>
       ) : null}
       {teams.length > 0 && (
         <View>
@@ -345,10 +346,11 @@ export function HomeScreen({ navigation }: Props) {
   // Status speaks only when something needs the player, most urgent first, at most two.
   const notices: NoticeProps[] = [];
   if (snap && !unreadable) {
-    if (noBarometer) {
+    if (noBarometer || snap.accessible) {
       notices.push({
-        message:
-          "This phone can't measure height. Scan the sticker on a stair landing after you climb.",
+        message: noBarometer
+          ? "This phone can't measure height. Scan the sticker on a stair landing after you climb."
+          : ACCESSIBLE_SUBTITLE,
         action: {
           title: 'Scan stair sticker',
           onPress: () => navigation.navigate('LandingScan'),

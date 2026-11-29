@@ -17,6 +17,7 @@ import { HistoryScreen } from '../screens/HistoryScreen';
 import { HomeScreen } from '../screens/HomeScreen';
 import { LandingScanScreen } from '../screens/LandingScanScreen';
 import { OnboardingScreen } from '../screens/OnboardingScreen';
+import { PrivacyScreen } from '../screens/PrivacyScreen';
 import { SensorLoggerScreen } from '../screens/SensorLoggerScreen';
 import { BuildingScreen } from '../screens/BuildingScreen';
 import { BuildingsScreen } from '../screens/BuildingsScreen';
@@ -24,6 +25,7 @@ import { RanksScreen } from '../screens/RanksScreen';
 import { SeasonResultsScreen } from '../screens/SeasonResultsScreen';
 import { YouScreen } from '../screens/YouScreen';
 import { useMe } from '../data/myTeam';
+import { PRIVACY_TITLE } from '../privacy/notice';
 import { FlipBanner } from '../realtime/FlipBanner';
 import { SeasonStateListener } from '../season/paused';
 import { AccentContext, colors, fonts } from '../ui/parts';
@@ -169,6 +171,11 @@ function AuthNavigator({
         {props => <OtpScreen {...props} />}
       </AuthStack.Screen>
       <AuthStack.Screen
+        name="Privacy"
+        component={PrivacyScreen}
+        options={{ title: PRIVACY_TITLE }}
+      />
+      <AuthStack.Screen
         name="Team"
         options={{ title: 'Your team', headerBackVisible: false }}
       >
@@ -229,6 +236,11 @@ function MainNavigator() {
           name="Building"
           component={BuildingScreen}
           options={{ title: '' }}
+        />
+        <MainStack.Screen
+          name="Privacy"
+          component={PrivacyScreen}
+          options={{ title: PRIVACY_TITLE }}
         />
         <MainStack.Screen
           name="SeasonResults"

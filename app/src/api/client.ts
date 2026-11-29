@@ -99,7 +99,7 @@ function refreshTokens(): Promise<void> {
   refreshing ??= (async () => {
     const refresh_token = await getRefreshToken();
     if (!refresh_token) {
-      await endSession();
+      await endSession({ expired: true });
       throw new ApiError(401, undefined);
     }
     const { response, data } = await send('post', '/auth/refresh', null, {
@@ -107,7 +107,7 @@ function refreshTokens(): Promise<void> {
     });
     if (response.status === 401) {
       // Unknown, expired or reused: the server has revoked the family, so the session is over.
-      await endSession();
+      await endSession({ expired: true });
       throw new ApiError(401, data);
     }
     if (!response.ok) {

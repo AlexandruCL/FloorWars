@@ -9,6 +9,7 @@ const TOKENS = 'floorwars.auth';
 const DEVICE = 'floorwars.device';
 const TEAM = 'floorwars.team';
 const ONBOARDING = 'floorwars.onboarding';
+const ACCESSIBLE = 'floorwars.accessible';
 
 type Stored = { access: string; refresh: string };
 
@@ -67,6 +68,19 @@ export async function markOnboardingSeen(): Promise<void> {
   await Keychain.setGenericPassword('seen', '1', { service: ONBOARDING });
 }
 
+// "I can't use stairs": landing scans are offered on Climb on any phone. Cleared by endSession.
+export async function getAccessibleMode(): Promise<boolean> {
+  return (await Keychain.getGenericPassword({ service: ACCESSIBLE })) !== false;
+}
+
+export async function setAccessibleMode(on: boolean): Promise<void> {
+  if (on) {
+    await Keychain.setGenericPassword('on', '1', { service: ACCESSIBLE });
+  } else {
+    await Keychain.resetGenericPassword({ service: ACCESSIBLE });
+  }
+}
+
 // Random v4 id kept for the install; it is an identifier, not a secret, so Math.random is enough.
 export async function getDeviceId(): Promise<string> {
   const stored = await Keychain.getGenericPassword({ service: DEVICE });
@@ -88,10 +102,22 @@ export function setOnSessionEnded(fn: (() => void) | undefined): void {
   onSessionEnded = fn;
 }
 
+// Set when the server ended the session (refresh failed or answered 401), read once by the
+// sign-in screen. A sign-out the user chose leaves it false.
+let endedByServer = false;
+export function takeSessionEndedNotice(): boolean {
+  const v = endedByServer;
+  endedByServer = false;
+  return v;
+}
+
 // Clears the stored tokens and team flag (the device id stays) and tells the app.
 // Unsent segments, the active check-in and the realtime state belong to the leaving user, so they go too;
 // a native failure must not keep the user signed in.
-export async function endSession(): Promise<void> {
+export async function endSession(
+  options: { expired?: boolean } = {},
+): Promise<void> {
+  endedByServer = !!options.expired;
   // Detection stops first, and drops its open climb, so nothing is written after clearPending.
   for (const clear of [
     () => FloorSensors.clearActiveCheckin(),
@@ -104,5 +130,6 @@ export async function endSession(): Promise<void> {
   }
   await Keychain.resetGenericPassword({ service: TOKENS });
   await Keychain.resetGenericPassword({ service: TEAM });
+  await Keychain.resetGenericPassword({ service: ACCESSIBLE });
   onSessionEnded?.();
 }

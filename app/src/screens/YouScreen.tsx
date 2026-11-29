@@ -11,11 +11,17 @@ import type { CompositeScreenProps } from '@react-navigation/native';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { revokeRefreshToken } from '../auth/logout';
-import { endSession } from '../auth/session';
+import {
+  endSession,
+  getAccessibleMode,
+  setAccessibleMode,
+} from '../auth/session';
 import { seasonText, useMe } from '../data/myTeam';
-import { clock, ReadState, useRead } from '../data/useRead';
+import { clock, failureMessage, ReadState, useRead } from '../data/useRead';
+import { ACCESSIBLE_SUBTITLE } from '../landing/landingScan';
 import { ClimbStatus, climbDetail, statusWord } from '../history/ClimbStatus';
 import { fetchSegmentPage } from '../history/today';
+import { DeleteRow, ExportRow } from '../privacy/PrivacyRows';
 import { FloorSensors } from '../native/floorSensors';
 import type { MainStackParamList, TabParamList } from '../navigation/types';
 import {
@@ -92,6 +98,10 @@ function useBatteryAllowed(): boolean | null {
 // Your season and settings (DESIGN.md section 10).
 export function YouScreen({ navigation }: Props) {
   const battery = useBatteryAllowed();
+  const [accessible, setAccessible] = useState(false);
+  useEffect(() => {
+    getAccessibleMode().then(setAccessible, () => {});
+  }, []);
   const me = useMe();
   const recent = useRead('history:first', () => fetchSegmentPage());
   const team = me.data?.team;
@@ -165,6 +175,9 @@ export function YouScreen({ navigation }: Props) {
       )}
       <View>
         <Text style={[type.heading, styles.recentTitle]}>Recent climbs</Text>
+        {recent.failure && !recent.data && (
+          <Text style={styles.sub}>{failureMessage(recent.failure)}</Text>
+        )}
         {recent.data?.items.length === 0 && (
           <Body>
             No climbs yet. Check in at a building and take the stairs.
@@ -200,9 +213,25 @@ export function YouScreen({ navigation }: Props) {
           />
         )}
         <Row
+          title="I can't use stairs"
+          subline={ACCESSIBLE_SUBTITLE}
+          checked={accessible}
+          onPress={() => {
+            setAccessible(!accessible);
+            setAccessibleMode(!accessible).catch(() =>
+              setAccessible(accessible),
+            );
+          }}
+        />
+        <Row
           title="How FloorWars works"
           onPress={() => navigation.navigate('Onboarding')}
         />
+        <Row
+          title="Privacy notice"
+          onPress={() => navigation.navigate('Privacy')}
+        />
+        <ExportRow />
       </RowGroup>
       <Text style={styles.section}>For testers</Text>
       <RowGroup>
@@ -213,6 +242,7 @@ export function YouScreen({ navigation }: Props) {
       </RowGroup>
       <RowGroup>
         <Row title="Sign out" danger onPress={confirmSignOut} />
+        <DeleteRow />
       </RowGroup>
       {seasonShare.host}
     </Screen>

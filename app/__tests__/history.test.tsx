@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { api, ApiError } from '../src/api/client';
-import { clearReadCache } from '../src/data/useRead';
+import { clearReadCache, MESSAGES } from '../src/data/useRead';
 import { reasonText } from '../src/history/reasons';
 import { localMidnight, todayFigures, todayText } from '../src/history/today';
 import { FloorSensors } from '../src/native/floorSensors';
@@ -317,9 +317,7 @@ describe('Climb today', () => {
   test('unavailable with no cache', async () => {
     segments = offline;
     await show();
-    expect(
-      await screen.findByText("Today's climbs can't be loaded right now."),
-    ).toBeTruthy();
+    expect(await screen.findByText(MESSAGES.offline)).toBeTruthy();
     expect(screen.queryByText(/Last updated/)).toBeNull();
   });
 

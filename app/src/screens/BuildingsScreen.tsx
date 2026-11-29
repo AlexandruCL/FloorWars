@@ -7,7 +7,12 @@ import type { components } from '../api/schema';
 import { useActiveCheckin } from '../checkin/active';
 import { useMe } from '../data/myTeam';
 import { PausedNotice } from '../season/paused';
-import { pullToRefresh, ReadState, useRead } from '../data/useRead';
+import {
+  failureMessage,
+  pullToRefresh,
+  ReadState,
+  useRead,
+} from '../data/useRead';
 import type { MainStackParamList, TabParamList } from '../navigation/types';
 import { BuildingDrawing } from '../standings/BuildingDrawing';
 import { standingsOrder } from '../standings/facade';
@@ -164,6 +169,9 @@ export function BuildingsScreen({ navigation }: Props) {
         </Text>
       ) : (
         <ReadState read={buildings} />
+      )}
+      {standings.failure && !standings.data && buildings.data && (
+        <Text style={styles.error}>{failureMessage(standings.failure)}</Text>
       )}
       {buildings.data && list.length === 0 && (
         <Body>No buildings are set up for this season yet.</Body>

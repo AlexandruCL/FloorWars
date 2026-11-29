@@ -1,4 +1,5 @@
 import { ApiError } from '../api/client';
+import { MESSAGES } from '../data/useRead';
 
 type Where = 'otp' | 'verify' | 'teams' | 'join';
 
@@ -26,7 +27,7 @@ export function describeError(e: unknown, where: Where): string {
     return 'Confirm you are 18 or older and accept the terms, then try again.';
   }
   if (status === 401) {
-    return 'Your session ended. Sign in again.';
+    return MESSAGES.sessionEnded;
   }
   if (status === 422) {
     return where === 'otp'

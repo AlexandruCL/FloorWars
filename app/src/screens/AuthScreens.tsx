@@ -13,7 +13,12 @@ import { api, ApiError } from '../api/client';
 import type { components } from '../api/schema';
 import { getDeviceInfo } from '../auth/device';
 import { describeError, EMAIL_RE, OTP_RE } from '../auth/errors';
-import { markTeamChosen, saveTokens } from '../auth/session';
+import {
+  markTeamChosen,
+  saveTokens,
+  takeSessionEndedNotice,
+} from '../auth/session';
+import { MESSAGES } from '../data/useRead';
 import { DEV_SKIP_SIGN_IN } from '../config/devFlags';
 import { FloorSensorsDebug } from '../native/FloorSensorsDebug';
 import type { AuthStackParamList } from '../navigation/types';
@@ -28,6 +33,7 @@ import {
   fonts,
   Heading,
   inputStyle,
+  Notice,
   Screen,
   type,
 } from '../ui/parts';
@@ -87,6 +93,8 @@ export function EmailScreen({
   const [invalid, setInvalid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The server ended the session: say so once, above the form.
+  const [ended] = useState(takeSessionEndedNotice);
 
   const submit = async () => {
     const value = email.trim().toLowerCase();
@@ -132,6 +140,7 @@ export function EmailScreen({
       <Text style={styles.signTitle} accessibilityRole="header">
         Climb for your faculty
       </Text>
+      {ended && <Notice message={MESSAGES.sessionEnded} />}
       <Body>Enter your university e-mail. We send you a 6-digit code.</Body>
       <Text style={styles.fieldLabel}>University e-mail</Text>
       <TextInput
@@ -163,6 +172,11 @@ export function EmailScreen({
         label="I accept the terms and privacy notice"
         value={terms}
         onChange={setTerms}
+      />
+      <Button
+        title="Privacy notice"
+        variant="text"
+        onPress={() => navigation.navigate('Privacy')}
       />
       <ErrorText message={invalid ?? error} />
       <Button title="Send code" onPress={submit} busy={busy} wide />
