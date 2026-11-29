@@ -119,6 +119,7 @@ Dates are when the decision was made. The rule that is in force is in the plan a
 | 2026-11-29 | `ClassifierConfig` examples follow plan 3.3 (elevator above 0.5 m/s, stairs at most 10 steps/m). Admin bounds stay: speeds 0.01 to 5 m/s, steps per metre 0.1 to 20, windows 1 to 600 s, footprints in longitude 20 to 30, latitude 43.5 to 48.5. | Plan 3.3 |
 | 2026-11-29 | The Caddy limit is 120 per minute per IP per path (three zones), not shared across the three auth paths (replaces the 2026-11-28 Q13 wording). Reason: the faculty NAT must not let refreshes lock out sign-in. | Plan 7.11 |
 | 2026-11-29 | Monitoring image pins wait for the 14-day rule (node-exporter 1.13.1 from 2026-12-03, cAdvisor 0.61.1 and postgres-exporter 0.21.1 from 2026-12-02); all tags are re-checked on the install day. | Plan 8 |
+| 2026-11-29 | `DELETE /me` during a paused season subtracts the user's points and recomputes owners at once, and publishes any flip: the one exception to the 2026-11-28 rule that a pause freezes ownership (Q4). Reason: deletions are rare, and the flip follows from the data being gone, not from play. In a closed season the user's scores and owners stay, but the user still leaves that season's boards, because boards rebuild from the database. | Plan 2, 7.6 |
 
 Starting values are ours and tunable from real data: 1 point per verified step, halving after 300 steps in a UTC clock hour, at most 600 verified steps per 10 minutes per user (counted on both sides of `started_at`), 20 steps per floor-equivalent, at most 200 stored rejected items per user and hour.
 

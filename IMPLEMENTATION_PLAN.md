@@ -103,6 +103,7 @@ Out of scope (PDF): indoor positioning of individual staircases, payments, chat,
 | Accessibility | An accessible contribution mode (points for walking steps or for supporting actions). Copy never shames elevator use. | PDF mitigation, rules ours |
 | Safety | Safety copy in onboarding. No speed rewards. Hourly caps. | PDF |
 | Season close | One transaction snapshots final claims into a results table. | PDF Seasons close at `ends_at`; a late upload into a closed season is rejected `season_inactive`. |
+| Season pause | A paused season rejects uploads (`season_inactive`) and landing scans (403), allows joins and check-ins, and freezes ownership. One exception: `DELETE /me` subtracts the user's points and recomputes owners at once, publishing any flip, because the flip follows from the data being gone, not from play. | Q4, 2026-11-29 |
 
 ---
 
