@@ -34,12 +34,27 @@ from sqlalchemy.dialects.postgresql import (
     ExcludeConstraint,
     Range,
 )
+from sqlalchemy.dialects.postgresql import base as postgresql_base
 from sqlalchemy.orm import Mapped, mapped_column, query_expression
+from sqlalchemy.types import UserDefinedType
 
 from app.constants import OTP_MAX_ATTEMPTS
 from app.db.base import Base
 
 GEN_UUID = text("gen_random_uuid()")
+
+
+class Xid8(UserDefinedType[int]):
+    """PostgreSQL ``xid8`` (a 64-bit transaction id); SQLAlchemy has no type for it."""
+
+    cache_ok = True
+
+    def get_col_spec(self, **kw: Any) -> str:
+        return "xid8"
+
+
+# Reflection (``alembic check``) then knows the type and compares it instead of warning.
+postgresql_base.ischema_names["xid8"] = Xid8
 
 
 def _uuid_pk() -> Mapped[uuid.UUID]:
@@ -109,6 +124,7 @@ class Season(Base):
     active_during: Mapped[Range[datetime]] = mapped_column(TSTZRANGE())
     # Written only by ``app.seasons.state.set_paused`` (0008_w5_admin).
     paused: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # 0009_w5_jobs
 
 
 class TeamMembership(Base):
@@ -347,6 +363,21 @@ class BuildingClaim(Base):
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class SeasonResult(Base):
+    """The snapshot written once by ``close_season`` (``GET /v1/seasons/{id}/results``).
+
+    ``teams``: ``[{team_id, code, points, buildings_owned, rank}]``, best rank first;
+    ``buildings``: ``[{building_id, owner_team_id}]`` by building id. No user data.
+    """
+
+    __tablename__ = "season_result"
+
+    season_id: Mapped[int] = mapped_column(ForeignKey("season.id"), primary_key=True)
+    closed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    teams: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    buildings: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+
+
 class GameEvent(Base):
     """An event written inside the transaction that caused it (plan 7.2.1)."""
 
@@ -364,6 +395,8 @@ class GameEvent(Base):
     to_team: Mapped[int | None] = mapped_column(Integer)
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'"))
     created_at: Mapped[datetime] = _created_at()
+    # The writing transaction (feed fix, 0009_w5_jobs): see ``app.events.feed.events_after``.
+    txid: Mapped[int] = mapped_column(Xid8(), server_default=text("pg_current_xact_id()"))
 
 
 class LandingScan(Base):

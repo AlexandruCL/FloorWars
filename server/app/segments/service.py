@@ -552,7 +552,9 @@ def upload_batch(
         )
     _add_scores(db, scored)
     flips: list[Flip] = []
-    for season_id, building_id in sorted({(s.season_id, s.building_id) for s in scored}):
+    keys = sorted({(s.season_id, s.building_id) for s in scored})
+    claim.lock_claims(db, keys)  # all claim rows before any flip takes the feed lock
+    for season_id, building_id in keys:
         flip = claim.recompute_owner(db, season_id, building_id, now)
         if flip is not None:
             flips.append(flip)
