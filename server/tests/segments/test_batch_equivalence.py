@@ -54,7 +54,7 @@ TABLES = (
     "game_event",
 )
 # Set by the database clock or a sequence, not by the upload.
-VOLATILE = {"received_at", "created_at", "updated_at"}
+VOLATILE = {"received_at", "created_at", "updated_at", "txid"}
 SERIAL_ID_TABLES = {"fraud_flag", "game_event"}
 
 

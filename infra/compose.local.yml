@@ -48,6 +48,9 @@ services:
   migrate:
     image: floorwars-api:local
 
+  worker:
+    image: floorwars-api:local
+
   postgres:
     volumes: !override
       - pgdata-local:/var/lib/postgresql

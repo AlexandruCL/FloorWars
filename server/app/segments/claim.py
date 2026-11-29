@@ -10,6 +10,7 @@ decides on all the segments.
 """
 
 import math
+from collections.abc import Collection
 from datetime import datetime
 
 from sqlalchemy import insert, select, text, update
@@ -17,6 +18,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.db.models import BuildingClaim, GameEvent, Team
+from app.events.feed import lock_feed
 from app.segments.models import Flip, TeamPoints
 from app.segments.rules import (
     FULL_POINT_STEPS_PER_HOUR,
@@ -106,23 +108,39 @@ def _winner(standings: list[TeamPoints], owner_id: int | None) -> TeamPoints | N
     return best
 
 
-def recompute_owner(db: Session, season_id: int, building_id: int, now: datetime) -> Flip | None:
-    """Apply the 7-day and tie rules to the building, inside the caller's transaction.
-
-    Creates the claim row first, so the first two climbs in a building cannot race, then locks it
-    until the caller commits. A change of owner also writes its ``game_event`` row. Without points
-    in the window the owner stays: only a team with more points can take a building.
-    """
+def _lock_claim(db: Session, season_id: int, building_id: int) -> int | None:
+    """Create the claim row if missing and lock it until commit; the current owner."""
     db.execute(
         pg_insert(BuildingClaim)
         .values(season_id=season_id, building_id=building_id)
         .on_conflict_do_nothing(index_elements=[BuildingClaim.season_id, BuildingClaim.building_id])
     )
-    owner_id = db.execute(
+    owner: int | None = db.execute(
         select(BuildingClaim.team_id)
         .where(BuildingClaim.season_id == season_id, BuildingClaim.building_id == building_id)
         .with_for_update()
     ).scalar_one()
+    return owner
+
+
+def lock_claims(db: Session, keys: Collection[tuple[int, int]]) -> None:
+    """Lock the claim rows of several ``(season_id, building_id)`` in ascending order, before
+    the first ``recompute_owner`` of a batch: a flip then takes the feed lock with every claim
+    row already held, so it never waits for a claim while holding the feed lock."""
+    for season_id, building_id in sorted(set(keys)):
+        _lock_claim(db, season_id, building_id)
+
+
+def recompute_owner(db: Session, season_id: int, building_id: int, now: datetime) -> Flip | None:
+    """Apply the 7-day and tie rules to the building, inside the caller's transaction.
+
+    Creates the claim row first, so the first two climbs in a building cannot race, then locks it
+    until the caller commits. A change of owner also writes its ``game_event`` row, after the feed
+    lock (``events.feed.lock_feed``): a caller recomputing several buildings locks them all first
+    (``lock_claims``). Without points in the window the owner stays: only a team with more points
+    can take a building.
+    """
+    owner_id = _lock_claim(db, season_id, building_id)
 
     winner = _winner(rolling_points(db, season_id, building_id, now), owner_id)
     if winner is None or winner.team_id == owner_id:
@@ -133,6 +151,7 @@ def recompute_owner(db: Session, season_id: int, building_id: int, now: datetime
         .where(BuildingClaim.season_id == season_id, BuildingClaim.building_id == building_id)
         .values(team_id=winner.team_id, claimed_at=now)
     )
+    lock_feed(db)
     event_id = db.execute(
         insert(GameEvent)
         .values(
