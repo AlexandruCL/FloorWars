@@ -430,3 +430,42 @@ volumes:
   caddy-data: {}
   caddy-config: {}
   valkey-data: {}
+  backup-textfile: {} # floorwars_backup.prom, written by infra/backup/backup.sh
+  prometheus-data: {}
+  alertmanager-data: {}
+  grafana-data: {}
+  loki-data: {}
+  alloy-data: {}
+
+# Files written by deploy.sh (SOPS-decrypted, mode 0400) into SECRETS_DIR on tmpfs.
+secrets:
+  database_url:
+    file: ${SECRETS_DIR:-/run/secrets/floorwars}/database_url
+  valkey_url:
+    file: ${SECRETS_DIR:-/run/secrets/floorwars}/valkey_url
+  postgres_password:
+    file: ${SECRETS_DIR:-/run/secrets/floorwars}/postgres_password
+  valkey_password:
+    file: ${SECRETS_DIR:-/run/secrets/floorwars}/valkey_password
+  pgbackrest_azure_key:
+    file: ${SECRETS_DIR:-/run/secrets/floorwars}/pgbackrest_azure_key
+  pgbackrest_cipher_pass:
+    file: ${SECRETS_DIR:-/run/secrets/floorwars}/pgbackrest_cipher_pass
+  jwt_signing_key:
+    file: ${SECRETS_DIR:-/run/secrets/floorwars}/jwt_signing_key
+  qr_hmac_key:
+    file: ${SECRETS_DIR:-/run/secrets/floorwars}/qr_hmac_key
+  acs_access_key:
+    file: ${SECRETS_DIR:-/run/secrets/floorwars}/acs_access_key
+  migration_database_url:
+    file: ${SECRETS_DIR:-/run/secrets/floorwars}/migration_database_url
+  admin_session_key: # 64 hex characters; signs the admin panel's session cookie
+    file: ${SECRETS_DIR:-/run/secrets/floorwars}/admin_session_key
+  discord_webhook_url:
+    file: ${SECRETS_DIR:-/run/secrets/floorwars}/discord_webhook_url
+  grafana_admin_password:
+    file: ${SECRETS_DIR:-/run/secrets/floorwars}/grafana_admin_password
+  grafana_basic_hash:
+    file: ${SECRETS_DIR:-/run/secrets/floorwars}/grafana_basic_hash
+  exporter_db_password:
+    file: ${SECRETS_DIR:-/run/secrets/floorwars}/exporter_db_password
