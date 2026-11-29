@@ -24,7 +24,7 @@ Exit from the plan: *an admin can create a season and a building from the panel 
 - Do not log or store coordinates, and do not send anything beyond what the contract asks for (plan section 8, data minimisation). After W5-2 the app uses no location at all. Share cards carry no e-mail, user id or device id.
 - Branches, one PR each into `main`, merged with "Create a merge commit" (not squash, not rebase), in this order (Cristea's decision, 2026-11-26):
   1. `docs/w5-prompt` (this prompt, the plan updates), from `main`.
-  2. `feat/w5-contract` (W5-0 contract commit), from `origin/contract/w5-server` (Ionut's #97; changed 2026-11-29), merged after #97. Ionut reviews.
+  2. `feat/w5-contract` (W5-0 contract commit, 0.11.0-draft), from `main` after Ionut's Week 5 PRs #97 to #102 merged (changed 2026-11-29). Ionut reviews.
   3. `feat/remote-checkin` (W5-2, server and app), from `feat/w5-contract`. Ionut reviews.
   4. `feat/w5-tuning` (W5-3), from `feat/w5-contract`. Ionut reviews the `/config` use.
   5. `feat/w5-share` (W5-4, W5-5), from `feat/w5-contract`.
@@ -333,6 +333,8 @@ After each checklist item, post one line: `W5-n done | verify: <command> → <su
   - 2026-11-29, results screen: "You finished {rank}, {points} points" reads `GET /me/season-stats?season_id={id}`; `SeasonResults` stays Ionut's shape. Reason: no server change needed.
   - 2026-11-29, paused notice: "The season is paused. Climbs made now don't count until it resumes." replaces the earlier string, because Ionut's pause (his Q4) stores uploads as rejected `season_inactive`. Whether to hold uploads instead is Ionut's call (to raise on #99).
   - 2026-11-29, export: the body is still saved unchanged, not parsed, although `MyDataExport` is now a named schema.
+  - 2026-11-29, merge order (agreed with Ionut): Ionut's Week 5 PRs merge first (#97 to #102 merged that day); Cristea's branches start from `main` after them. The remote check-in migration is `0010`, after `0009_w5_jobs`; removing `impossible_sequence` resolves conflicts with Ionut's changes in `segments/rules.py` and `service.py` and keeps his behaviour.
+  - 2026-11-29, `ClassifierConfig` names: the eight names already in the contract stay; the app maps them to the Kotlin constants (W5-3 mapping). Cristea approved #97.
 - **Phone checks for Cristea:** only items you could not run here.
 - **Surprises from the integration check:** field names, time zones, auth edges.
 
