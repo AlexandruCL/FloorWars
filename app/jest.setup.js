@@ -103,3 +103,8 @@ jest.mock('react-native-reanimated', () => {
     LinearTransition: { duration: () => ({ easing: () => ({}) }) },
   };
 });
+
+jest.mock('react-native-view-shot', () => ({
+  captureRef: jest.fn(() => Promise.resolve('/data/cache/card.png')),
+  releaseCapture: jest.fn(),
+}));

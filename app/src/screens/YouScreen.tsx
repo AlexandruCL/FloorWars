@@ -33,6 +33,8 @@ import {
   TeamTag,
   type,
 } from '../ui/parts';
+import { SeasonCard } from '../share/cards';
+import { ShareButton, useShareCard } from '../share/useShareCard';
 import { ordinal } from './RanksScreen';
 
 type Props = CompositeScreenProps<
@@ -94,6 +96,17 @@ export function YouScreen({ navigation }: Props) {
   const recent = useRead('history:first', () => fetchSegmentPage());
   const team = me.data?.team;
   const stats = me.data?.stats;
+  const seasonShare = useShareCard(
+    team && me.data && stats ? (
+      <SeasonCard
+        team={team}
+        steps={stats.steps_verified}
+        points={stats.points}
+        rankText={stats.rank ? ordinal(stats.rank) : null}
+        seasonLine={seasonText(me.data.season)}
+      />
+    ) : null,
+  );
   return (
     <Screen>
       {team && me.data ? (
@@ -134,6 +147,8 @@ export function YouScreen({ navigation }: Props) {
           </View>
         </View>
       )}
+      <ShareButton card={seasonShare} title="Share my season" />
+      {seasonShare.notice}
       <View>
         <Text style={[type.heading, styles.recentTitle]}>Recent climbs</Text>
         {recent.data?.items.length === 0 && (
@@ -185,6 +200,7 @@ export function YouScreen({ navigation }: Props) {
       <RowGroup>
         <Row title="Sign out" danger onPress={confirmSignOut} />
       </RowGroup>
+      {seasonShare.host}
     </Screen>
   );
 }

@@ -62,7 +62,9 @@ test('a flip shows who took which building and opens it on tap', async () => {
   expect(
     screen.getByText('Your team lost it. Tap to see the standings.'),
   ).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button'));
+  await fireEvent.press(
+    screen.getByText('ETC took Faculty of Mechanical Engineering'),
+  );
   expect(mockNavigate).toHaveBeenCalledWith('Main', {
     screen: 'Building',
     params: { buildingId: 7 },

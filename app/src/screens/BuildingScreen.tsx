@@ -12,6 +12,8 @@ import { useGameEvents } from '../realtime/useGameEvents';
 import { BuildingDrawing, type Replay } from '../standings/BuildingDrawing';
 import { standingsOrder } from '../standings/facade';
 import { fightLine } from '../standings/fight';
+import { FlipCard, StandingsCard } from '../share/cards';
+import { ShareButton, useShareCard } from '../share/useShareCard';
 import { Body, Button, colors, Screen, TeamTag, type } from '../ui/parts';
 import { minutesLeftMs } from './homeStatus';
 
@@ -77,6 +79,17 @@ export function BuildingScreen({ route, navigation }: Props) {
       });
     }
   }, [data]);
+  const ownerTeam = teams.find(t => t.code === owner);
+  const standingsShare = useShareCard(
+    data ? (
+      <StandingsCard buildingId={id} name={name} teams={teams} owner={owner} />
+    ) : null,
+  );
+  const flipShare = useShareCard(
+    replay && ownerTeam ? (
+      <FlipCard buildingId={id} name={name} to={ownerTeam} at={replay.key} />
+    ) : null,
+  );
   const total = teams.reduce((s, t) => s + t.points, 0);
   const leader = teams[0]?.points ?? 0;
 
@@ -92,6 +105,8 @@ export function BuildingScreen({ route, navigation }: Props) {
           height={240}
           replay={replay}
         />
+        <ShareButton card={flipShare} title="Share" />
+        {flipShare.notice}
         <View style={styles.titleBlock}>
           <Text style={type.title} accessibilityRole="header">
             {name}
@@ -187,7 +202,11 @@ export function BuildingScreen({ route, navigation }: Props) {
             most points owns the building.
           </Text>
         )}
+        <ShareButton card={standingsShare} title="Share standings" />
+        {standingsShare.notice}
       </Screen>
+      {standingsShare.host}
+      {flipShare.host}
       {/* Sticky action bar: the one primary action on this screen. */}
       <View style={[styles.bar, { paddingBottom: 16 + bottom }]}>
         {here?.building_id === id ? (
