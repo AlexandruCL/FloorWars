@@ -1,8 +1,6 @@
 import type { ComponentType } from 'react';
 
-export type Position = { latitude: number; longitude: number };
-
-// Thrown by an adapter. 'denied': the user refused the permission. 'unavailable': no fix, no camera, or no library.
+// Thrown by an adapter. 'denied': the user refused the permission. 'unavailable': no camera or no library.
 export class DeviceError extends Error {
   constructor(readonly kind: 'denied' | 'unavailable') {
     super(kind);
@@ -15,6 +13,4 @@ export interface CheckinDeps {
   ScannerView: ComponentType<{ onScan: (raw: string) => void }>;
   // Asks for camera permission; true when granted.
   requestCameraPermission(): Promise<boolean>;
-  // Asks for location permission, then returns one fix. Throws DeviceError.
-  getPosition(): Promise<Position>;
 }

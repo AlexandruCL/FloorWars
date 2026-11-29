@@ -13,7 +13,6 @@
     "generate:api": "openapi-typescript ../contracts/openapi.yaml -o src/api/schema.ts"
   },
   "dependencies": {
-    "@react-native-community/geolocation": "3.4.0",
     "@react-navigation/bottom-tabs": "7.21.0",
     "@react-navigation/elements": "2.9.45",
     "@react-navigation/native": "7.5.1",

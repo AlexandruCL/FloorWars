@@ -39,6 +39,7 @@ export type ActiveCheckin = {
   building_id: number;
   building_name: string | null;
   valid_until_ms: number;
+  switch_locked_until_ms: number; // w5-checkin: no switch to another building before it
 };
 export type PendingChanged = { pending: number };
 // TurboModule codegen has no unions, so game events cross as JSON text.
@@ -57,6 +58,7 @@ export interface Spec extends TurboModule {
     buildingId: number,
     buildingName: string | null,
     validUntilMs: number,
+    switchLockedUntilMs: number, // w5-checkin
   ): void; // w3-engine
   clearActiveCheckin(): void; // w3-engine
   getActiveCheckin(): Promise<ActiveCheckin | null>; // w3-engine

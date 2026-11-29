@@ -13,6 +13,7 @@ import type { CompositeScreenProps } from '@react-navigation/native';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { api } from '../api/client';
+import { PickCheckin } from '../checkin/PickCheckin';
 import { seasonText, useMe } from '../data/myTeam';
 import { clock, useRead } from '../data/useRead';
 import { localMidnight, todayFigures } from '../history/today';
@@ -48,10 +49,11 @@ import {
   type,
 } from '../ui/parts';
 import {
-  minutesLeftMs,
+  hoursLeftMs,
   problemKind,
   problemText,
   showBatteryHint,
+  switchLine,
 } from './homeStatus';
 
 // Each native read can fail on its own; null means unknown and is shown as such.
@@ -241,7 +243,13 @@ function YourBuilding({
   );
 }
 
-function NotCheckedIn({ navigation }: { navigation: Nav }) {
+function NotCheckedIn({
+  navigation,
+  onPick,
+}: {
+  navigation: Nav;
+  onPick: () => void;
+}) {
   const { width } = useWindowDimensions();
   return (
     <>
@@ -258,13 +266,10 @@ function NotCheckedIn({ navigation }: { navigation: Nav }) {
         Pick a building to climb for
       </Text>
       <Body>
-        Your climbs count for the building you check in to, for 90 minutes.
+        Your climbs count for the building you check in to, for 24 hours.
       </Body>
       <View style={styles.actions}>
-        <Button
-          title="Pick a building"
-          onPress={() => navigation.navigate('Buildings')}
-        />
+        <Button title="Pick a building" onPress={onPick} />
         <Pressable
           accessibilityRole="button"
           onPress={() => navigation.navigate('Checkin')}
@@ -290,6 +295,7 @@ export function HomeScreen({ navigation }: Props) {
   const { snap, now, refresh } = useSnapshot();
   const sync = useSync();
   const me = useMe();
+  const [picking, setPicking] = useState(false);
 
   // Coming back from the check-in screen: read again.
   useEffect(
@@ -313,7 +319,8 @@ export function HomeScreen({ navigation }: Props) {
     snap.checkin === undefined &&
     snap.pending === null;
   const checkin =
-    snap?.checkin && minutesLeftMs(snap.checkin, now) > 0 ? snap.checkin : null;
+    snap?.checkin && snap.checkin.valid_until_ms > now ? snap.checkin : null;
+  const locked = switchLine(checkin, now);
 
   // A new check-in lights the windows from the ground up; the first read after opening only
   // records the current one, so a launch does not replay it (DESIGN.md section 11).
@@ -421,23 +428,37 @@ export function HomeScreen({ navigation }: Props) {
                 navigation={navigation}
                 replay={lightUp}
               />
-              <View style={styles.checkin}>
+              <View style={[styles.checkin, locked && styles.checkinLocked]}>
                 <View style={styles.grow}>
-                  <Text style={type.label}>Checked in</Text>
-                  <Text style={styles.sub}>
-                    {`${minutesLeftMs(checkin, now)} min left`}
+                  <Text style={type.label}>
+                    {`Checked in, ${hoursLeftMs(checkin, now)} h left`}
                   </Text>
+                  {locked && <Text style={styles.sub}>{locked}</Text>}
                 </View>
-                <Button
-                  title="Switch building"
-                  variant="text"
-                  onPress={() => navigation.navigate('Buildings')}
-                />
+                {!locked && (
+                  <Button
+                    title="Switch building"
+                    variant="text"
+                    onPress={() => setPicking(true)}
+                  />
+                )}
               </View>
             </>
           ) : (
-            <NotCheckedIn navigation={navigation} />
+            <NotCheckedIn
+              navigation={navigation}
+              onPick={() => setPicking(true)}
+            />
           )}
+          <PickCheckin
+            visible={picking}
+            here={checkin}
+            onClose={() => setPicking(false)}
+            onDone={() => {
+              setPicking(false);
+              refresh();
+            }}
+          />
           <Today onPress={() => navigation.navigate('History')} />
           {pending > 0 && !problem ? (
             <View style={styles.waiting}>
@@ -496,6 +517,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: colors.raised,
   },
+  // No button beside it, so the line keeps the row at touch height on its own.
+  checkinLocked: { minHeight: 56, paddingVertical: 8 },
   actions: {
     flexDirection: 'row',
     flexWrap: 'wrap',

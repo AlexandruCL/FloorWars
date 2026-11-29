@@ -67,11 +67,6 @@ export function OnboardingScreen({
               Scans the codes at entrances and on stair landings. No photos are
               saved.
             </Body>
-            <Text style={type.label}>Location</Text>
-            <Body>
-              Used once when you check in by location. FloorWars doesn't track
-              where you go.
-            </Body>
           </View>
           <Button title="Next" onPress={next} />
         </>

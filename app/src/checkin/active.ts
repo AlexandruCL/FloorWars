@@ -23,6 +23,7 @@ export async function setActiveCheckin(
       c.building_id,
       buildingName,
       Date.parse(c.valid_until),
+      Date.parse(c.switch_locked_until),
     );
   send();
   requestPermissions()

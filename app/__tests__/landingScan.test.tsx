@@ -209,7 +209,6 @@ describe('LandingScanScreen', () => {
       return <Text>camera</Text>;
     },
     requestCameraPermission: jest.fn(async () => true),
-    getPosition: jest.fn(),
   };
   const navigation = { replace: jest.fn() };
   const open = () =>

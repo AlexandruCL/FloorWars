@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { api, ApiError } from '../src/api/client';
-import { clearReadCache } from '../src/data/useRead';
+import { clearReadCache, clock } from '../src/data/useRead';
 import { useGameEvents } from '../src/realtime/useGameEvents';
 import { FloorSensors } from '../src/native/floorSensors';
 import { BuildingScreen } from '../src/screens/BuildingScreen';
@@ -147,7 +147,32 @@ test('your team is marked and the sticky bar checks in', async () => {
     screen.getByText('AC owns it. ETC needs 21 points to take it.'),
   ).toBeTruthy();
   await fireEvent.press(screen.getByText('Check in here'));
-  expect(navigation.navigate).toHaveBeenCalledWith('Checkin');
+  // Building's check-in opens the confirm sheet for this building, no list.
+  expect(await screen.findByText('Check in to Library?')).toBeTruthy();
+  expect(screen.queryByText('Pick a building')).toBeNull();
+});
+
+test('locked to another building: the button is off and says when it opens', async () => {
+  const unlock = new Date(Date.now() + 3 * 3600000);
+  unlock.setSeconds(0, 0);
+  native.getActiveCheckin.mockResolvedValue({
+    checkin_id: 'c',
+    building_id: 3,
+    building_name: null,
+    valid_until_ms: Date.now() + 20 * 3600000,
+    switch_locked_until_ms: unlock.getTime(),
+  });
+  await show();
+  expect(
+    await screen.findByText(
+      new RegExp(
+        `^You can switch at ${clock(unlock.getTime())} (today|tomorrow)$`,
+      ),
+    ),
+  ).toBeTruthy();
+  await fireEvent.press(screen.getByText('Check in here'));
+  expect(screen.queryByText('Check in to Library?')).toBeNull();
+  native.getActiveCheckin.mockResolvedValue(null);
 });
 
 test('checked in here: the bar says so instead of offering a check-in', async () => {
@@ -155,11 +180,12 @@ test('checked in here: the bar says so instead of offering a check-in', async ()
     checkin_id: 'c',
     building_id: 7,
     building_name: null,
-    valid_until_ms: Date.now() + 74 * 60000 - 1000,
+    valid_until_ms: Date.now() + 21 * 3600000 - 1000,
+    switch_locked_until_ms: Date.now() + 3600000,
   });
   await show();
   expect(
-    await screen.findByText("You're climbing here, 74 min left"),
+    await screen.findByText("You're climbing here, 21 h left"),
   ).toBeTruthy();
   expect(screen.queryByText('Check in here')).toBeNull();
   native.getActiveCheckin.mockResolvedValue(null);

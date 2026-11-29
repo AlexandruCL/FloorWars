@@ -108,7 +108,7 @@ export function LandingScanScreen({ navigation, deps = deviceLibs }: Props) {
         ))}
       {denied && (
         <>
-          <ErrorText message={errorMessage('denied', 'qr')} />
+          <ErrorText message={errorMessage('denied')} />
           <Button
             title="Open Settings"
             onPress={() => Linking.openSettings()}
