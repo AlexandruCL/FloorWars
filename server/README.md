@@ -286,7 +286,7 @@ passwords or connection strings.
 - Caddy rate limit: 120 requests per minute per IP per path (three zones) on `/v1/auth/otp`, `/v1/auth/verify` and `/v1/auth/refresh`; 429 with `Retry-After`. The faculty NAT counts as one client.
 - No CORS middleware: a test asserts no `Access-Control-*` header (plan 7.11).
 - Every request input is bounded; `tests/test_security.py` walks the OpenAPI to check it. Segment numbers are unbounded on purpose (the server rules reject them per item); the `/me/segments` cursor is at most 256 characters.
-- CI: the Trivy gate fails on HIGH or CRITICAL findings that have a fix; `.trivyignore` holds the rest, each with a reason and a date. Dependabot runs weekly for uv, npm, github-actions and docker.
+- CI: the API image runs `apt-get upgrade` and drops pip in the runtime stage (Trivy findings; the Trivy run is green on that branch); the Trivy gate fails on HIGH or CRITICAL findings that have a fix; `.trivyignore` holds the rest, each with a reason and a date. Dependabot runs weekly for uv, npm, github-actions and docker.
 - Migration `0006_landing_scan`: downgrading drops `landing_scan` but leaves the scan effects (points in `team_building_score`, `building_claim` owners, `game_event` rows); restore from backup if a downgrade is ever needed.
 
 ## Monitoring (Week 5, branch `feat/w5-monitoring`)
