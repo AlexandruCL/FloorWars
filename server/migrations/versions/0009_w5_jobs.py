@@ -15,7 +15,7 @@ Expand-only (plan 7.7): one new table and two new columns, nothing existing chan
 The downgrade drops the table and both columns, and with them every season result.
 
 Revision ID: 0009_w5_jobs
-Revises: 0006_landing_scan
+Revises: 0008_w5_admin
 Create Date: 2026-11-28
 """
 
@@ -26,8 +26,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0009_w5_jobs"
-# TODO(lead, merge): re-chain onto 0008_w5_admin (Cristea's check-in is 0007).
-down_revision: str | Sequence[str] | None = "0006_landing_scan"
+down_revision: str | Sequence[str] | None = "0008_w5_admin"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
