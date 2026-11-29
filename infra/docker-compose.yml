@@ -13,6 +13,7 @@ x-logging: &logging
   options:
     max-size: "10m"
     max-file: "5"
+    tag: "{{.Name}}" # Alloy turns attrs.tag into the Loki `container` label
 
 services:
   caddy:
@@ -33,6 +34,10 @@ services:
       # the whole Caddyfile fail to parse and take the API site down with it.
       ADMIN_DOMAIN: ${ADMIN_DOMAIN:-admin.invalid}
       ADMIN_ALLOWED_IPS: ${ADMIN_ALLOWED_IPS:-192.0.2.1/32}
+      GRAFANA_DOMAIN: ${GRAFANA_DOMAIN:-grafana.invalid} # an EMPTY value breaks the Caddyfile, as for ADMIN_DOMAIN
+      TEAM_IPS: ${TEAM_IPS:-192.0.2.1/32}
+    secrets:
+      - grafana_basic_hash
     volumes:
       # The folder, not the file: a file mount keeps the old file after a checkout replaces it,
       # while deploy.sh reloads Caddy from this path.
@@ -42,6 +47,7 @@ services:
     networks:
       - edge
       - app
+      - monitoring # reaches grafana
     read_only: true
     tmpfs:
       - /tmp
@@ -257,9 +263,158 @@ services:
     logging: *logging
 
   # Later weeks (placeholders only, not services yet):
-  # monitoring: prometheus, grafana, loki, alloy, alertmanager, node_exporter, cadvisor,
-  #             postgres_exporter on the `monitoring` network (Week 5, plan 7.8).
   # backup:     pgBackRest to Azure Blob (Week 5, plan 7.7).
+
+  # ---- Monitoring (plan 7.8, W5-6). Nothing here publishes a port; Grafana is reached through
+  # Caddy (GRAFANA_DOMAIN, team IPs plus basic auth). Memory limits add up to about 1.6 GiB (measured use about 0.8 GiB), so
+  # check `free -m` before enabling on the 4 GiB VM. To move grafana and loki to another PC see
+  # infra/monitoring/README.md. Image tags: the newest at least 14 days old on the install day
+  # (decision Q12b); looked up 2026-11-28, see README for the three that are still too new.
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-remote-write-receiver # Alloy's site probe
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    networks: [monitoring, app]
+    deploy: {resources: {limits: {memory: 384m}}}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    secrets:
+      - discord_webhook_url
+    volumes:
+      - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager
+    networks: [monitoring] # the only monitoring container that needs the internet (Discord)
+    deploy: {resources: {limits: {memory: 64m}}}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  grafana:
+    image: grafana/grafana:13.3.1
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_SERVER_ROOT_URL: https://${GRAFANA_DOMAIN:-grafana.localhost}/
+    secrets:
+      - grafana_admin_password
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    networks: [monitoring]
+    deploy: {resources: {limits: {memory: 384m}}} # measured 250 MiB under light load
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  loki:
+    image: grafana/loki:3.7.10 # AGPL-3.0, used unmodified, not redistributed
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./monitoring/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    networks: [monitoring]
+    deploy: {resources: {limits: {memory: 256m}}}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  alloy:
+    image: grafana/alloy:v1.22.0
+    restart: unless-stopped
+    command:
+      - run
+      - /etc/alloy/config.alloy
+      - --storage.path=/var/lib/alloy/data
+      - --server.http.listen-addr=0.0.0.0:12345
+    environment:
+      LOKI_URL: ${LOKI_URL:-http://loki:3100/loki/api/v1/push}
+      PROBE_URL: ${PROBE_URL:-https://${DOMAIN:-localhost}/healthz}
+    volumes:
+      - ./monitoring/alloy.alloy:/etc/alloy/config.alloy:ro
+      - alloy-data:/var/lib/alloy/data
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro # json-file logs, no docker.sock
+    networks: [monitoring, app] # app: the site probe goes through caddy's public name
+    user: "0:0" # the log files are root-owned
+    deploy: {resources: {limits: {memory: 192m}}}
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE] # root without it cannot write the volume or read the 0640 logs
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  node-exporter:
+    image: prom/node-exporter:v1.13.1 # TOO NEW until 2026-12-03 (pushed 2026-11-19), see README
+    restart: unless-stopped
+    command:
+      - --path.rootfs=/host
+      - --collector.textfile.directory=/textfile # W5-7 writes the backup timestamp here
+    volumes:
+      - /:/host:ro,rslave
+      - backup-textfile:/textfile:ro
+    networks: [monitoring]
+    deploy: {resources: {limits: {memory: 48m}}}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  cadvisor:
+    image: ghcr.io/google/cadvisor:v0.61.1 # TOO NEW until 2026-12-02 (published 2026-11-18)
+    restart: unless-stopped
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=30s
+      - --store_container_labels=false
+      - --whitelisted_container_labels=
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    networks: [monitoring]
+    deploy: {resources: {limits: {memory: 256m}}} # measured 190 MiB
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.21.1 # TOO NEW until 2026-12-02
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_URI: postgres:5432/floorwars?sslmode=disable
+      DATA_SOURCE_USER: ${MONITOR_DB_USER:-floorwars_monitor} # role with pg_monitor only
+      DATA_SOURCE_PASS_FILE: /run/secrets/exporter_db_password
+    secrets:
+      - exporter_db_password
+    networks: [monitoring, data]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    deploy: {resources: {limits: {memory: 64m}}}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
 
 networks:
   edge: {} # Caddy only; the one network with published ports
@@ -269,35 +424,9 @@ networks:
         - subnet: ${APP_SUBNET:-172.29.40.0/24}
   data:
     internal: true # postgres and valkey: no route to the internet, no published ports
-  monitoring: {} # exporters (Week 5)
+  monitoring: {} # prometheus, grafana, loki, alloy, exporters (W5-6)
 
 volumes:
   caddy-data: {}
   caddy-config: {}
   valkey-data: {}
-  backup-textfile: {} # floorwars_backup.prom, written by infra/backup/backup.sh
-
-# Files written by deploy.sh (SOPS-decrypted, mode 0400) into SECRETS_DIR on tmpfs.
-secrets:
-  database_url:
-    file: ${SECRETS_DIR:-/run/secrets/floorwars}/database_url
-  valkey_url:
-    file: ${SECRETS_DIR:-/run/secrets/floorwars}/valkey_url
-  postgres_password:
-    file: ${SECRETS_DIR:-/run/secrets/floorwars}/postgres_password
-  valkey_password:
-    file: ${SECRETS_DIR:-/run/secrets/floorwars}/valkey_password
-  pgbackrest_azure_key:
-    file: ${SECRETS_DIR:-/run/secrets/floorwars}/pgbackrest_azure_key
-  pgbackrest_cipher_pass:
-    file: ${SECRETS_DIR:-/run/secrets/floorwars}/pgbackrest_cipher_pass
-  jwt_signing_key:
-    file: ${SECRETS_DIR:-/run/secrets/floorwars}/jwt_signing_key
-  qr_hmac_key:
-    file: ${SECRETS_DIR:-/run/secrets/floorwars}/qr_hmac_key
-  acs_access_key:
-    file: ${SECRETS_DIR:-/run/secrets/floorwars}/acs_access_key
-  migration_database_url:
-    file: ${SECRETS_DIR:-/run/secrets/floorwars}/migration_database_url
-  admin_session_key: # 64 hex characters; signs the admin panel's session cookie
-    file: ${SECRETS_DIR:-/run/secrets/floorwars}/admin_session_key
