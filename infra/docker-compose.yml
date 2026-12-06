@@ -108,7 +108,8 @@ services:
   admin:
     image: ${API_IMAGE:-ghcr.io/alexandrucl/floorwars-api}:${API_TAG:?set API_TAG to the git sha to run}
     restart: unless-stopped
-    command: ["uvicorn", "app.admin.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    # --no-access-log (W5-10, GDPR): the user search puts an e-mail in the query string.
+    command: ["uvicorn", "app.admin.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
     environment:
       FLOORWARS_ENV: ${FLOORWARS_ENV:-prod}
       FLOORWARS_LOG_LEVEL: ${FLOORWARS_LOG_LEVEL:-INFO}

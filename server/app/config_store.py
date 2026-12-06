@@ -29,11 +29,19 @@ THRESHOLD_BOUNDS: Final[dict[str, tuple[float, float]]] = {
     "stairs_window_min_s": (1.0, 600.0),
     "stairs_window_max_s": (1.0, 600.0),
 }
+# Optional thresholds (contract 0.11.0): the app keeps its default when one is missing. Bounds
+# equal the server's ascent rule (segments/rules.py), so a phone never uploads what the server
+# would reject as too small or too large.
+OPTIONAL_BOUNDS: Final[dict[str, tuple[float, float]]] = {
+    "min_ascent_m": (2.0, 120.0),
+    "max_ascent_m": (2.0, 120.0),
+}
 # (minimum, maximum) pairs: the minimum must be strictly below the maximum.
 MIN_BELOW_MAX: Final = (
     ("stairs_vert_speed_min_mps", "stairs_vert_speed_max_mps"),
     ("stairs_steps_per_m_min", "stairs_steps_per_m_max"),
     ("stairs_window_min_s", "stairs_window_max_s"),
+    ("min_ascent_m", "max_ascent_m"),
 )
 VERSION_MAX_LEN: Final = 64
 
@@ -46,11 +54,18 @@ class ClassifierConfigOut(BaseModel):
 
 
 def check_thresholds(values: Mapping[str, object]) -> dict[str, float]:
-    """The eight thresholds as floats, or ``ValueError`` with a message for the admin."""
-    if set(values) != set(THRESHOLD_BOUNDS):
-        raise ValueError(f"thresholds must be exactly: {', '.join(THRESHOLD_BOUNDS)}")
+    """The eight required thresholds plus any optional ones as floats, or ``ValueError`` with a
+    message for the admin."""
+    missing = set(THRESHOLD_BOUNDS) - set(values)
+    unknown = set(values) - set(THRESHOLD_BOUNDS) - set(OPTIONAL_BOUNDS)
+    if missing or unknown:
+        raise ValueError(
+            f"thresholds must be exactly: {', '.join(THRESHOLD_BOUNDS)}"
+            f" (optional: {', '.join(OPTIONAL_BOUNDS)})"
+        )
     out: dict[str, float] = {}
-    for name, (low, high) in THRESHOLD_BOUNDS.items():
+    bounds = {**THRESHOLD_BOUNDS, **{k: v for k, v in OPTIONAL_BOUNDS.items() if k in values}}
+    for name, (low, high) in bounds.items():
         value = values[name]
         if isinstance(value, bool) or not isinstance(value, int | float):
             raise ValueError(f"{name} must be a number")
@@ -58,7 +73,7 @@ def check_thresholds(values: Mapping[str, object]) -> dict[str, float]:
             raise ValueError(f"{name} must be between {low} and {high}")
         out[name] = float(value)
     for low_name, high_name in MIN_BELOW_MAX:
-        if out[low_name] >= out[high_name]:
+        if low_name in out and high_name in out and out[low_name] >= out[high_name]:
             raise ValueError(f"{low_name} must be below {high_name}")
     return out
 

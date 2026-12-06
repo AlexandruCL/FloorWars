@@ -1,11 +1,17 @@
 openapi: 3.1.0
 info:
   title: FloorWars API
-  version: 0.11.0-draft
+  version: 0.11.1-draft
   description: |
     Approved by both members on 2026-10-21. Every later change is a PR reviewed by the other member.
 
     Changelog:
+    - 0.11.1-draft (2026-12-06, Ionut, W5-10 review): POST /checkins documents its 429 (30 per hour per
+      user, Retry-After) and 503 and lists every 403 problem type; min_ascent_m and max_ascent_m get
+      bounds (2.0 to 120.0, min below max); MyDataExport descriptions name the exported fields (user
+      includes is_admin, check-ins use valid_to, segments reject_reason, sessions have no device);
+      clients may retry 429 after Retry-After. POST /landing-scans: at most 12 scans per user per day.
+      Additive or wording only; no field or status removed.
     - 0.11.0-draft (2026-11-29, Cristea): remote check-in. POST /checkins gains the pick method
       (PickCheckinRequest, building_id from GET /buildings). A check-in is valid for 24 hours. Switching
       to a different building is refused for 24 hours after the last switch, for every method (403
@@ -81,8 +87,8 @@ info:
     section 3 (climb-to-claim flow, check-ins, anti-cheat) and section 5 (data model and constraints).
     Anything the plan does not define is marked "Inferred:" in its description so it can be reviewed.
 
-    Errors use RFC 9457 problem details (application/problem+json). Clients never retry 4xx; they retry
-    5xx and network errors with exponential backoff and jitter (connect timeout 10 s, read timeout 20 s).
+    Errors use RFC 9457 problem details (application/problem+json). Clients never retry 4xx, except
+    429 after its Retry-After; they retry 5xx and network errors with exponential backoff and jitter (connect timeout 10 s, read timeout 20 s).
     Raw pressure or step streams never appear in any request.
 servers:
   - url: https://api.floorwars.me/v1
@@ -334,14 +340,23 @@ paths:
           description: |
             The check-in is refused. Problem types:
             - urn:floorwars:problem:building-unknown: the building does not exist (pick), or the QR
-              token or position does not match a building.
+              token names no building.
             - urn:floorwars:problem:building-locked: the user switched building less than 24 hours ago.
               The detail carries the unlock time (ISO 8601, UTC).
-            Inferred: a QR token that is invalid or outside its time window also answers 403.
+            - urn:floorwars:problem:qr-malformed, qr-invalid, qr-expired, qr-not-yet-valid: the QR
+              token cannot be read, has a bad signature or key, or is outside its time window.
+            - urn:floorwars:problem:outside-geofence, location-inaccurate (geofence): the position is
+              in no building, or its accuracy is too poor.
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Problem' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503':
+          description: QR check-in is not configured on this server (qr-unavailable).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
 
   /segments:
     post:
@@ -559,8 +574,8 @@ paths:
       summary: Barometer-less fallback scan on a stair landing
       description: |
         For phones without a barometer: the user scans a sticker at the stairs of a building. The scan
-        identifies the building only, never a floor or storey number. Strict rate limit
-        (Inferred: the exact limit is a server setting the plan does not fix).
+        identifies the building only, never a floor or storey number. Rate limits: 6 attempts an hour,
+        one scan per building per 10 minutes and 12 credited scans a day per user (429 with Retry-After).
       requestBody:
         required: true
         content:
@@ -891,7 +906,7 @@ components:
         exported_at: { type: string, format: date-time }
         user:
           type: object
-          description: id, email, display_name, created_at, terms_accepted_at, age_confirmed_at.
+          description: id, email, display_name, is_admin, created_at, terms_accepted_at, age_confirmed_at.
         devices:
           type: array
           description: The devices that signed in (id, model, has_barometer, last_seen_at, created_at).
@@ -906,7 +921,7 @@ components:
           items: { type: object }
         segments:
           type: array
-          description: Every stored climb segment with its status, reason and points.
+          description: Every stored climb segment with its status, reject_reason and points.
           items: { type: object }
         landing_scans:
           type: array
@@ -918,7 +933,7 @@ components:
           items: { type: object }
         sessions:
           type: array
-          description: The user's sign-in sessions (refresh tokens) without the token hash, such as device, created_at, expires_at and revoked_at.
+          description: 'The user''s sign-in sessions (refresh tokens) without the token hash: id, family_id, created_at, expires_at, revoked_at, rotated_at.'
           items: { type: object }
         receipts:
           type: array
@@ -1424,8 +1439,8 @@ components:
             elevator_steps_per_m_max: { type: number, examples: [1] }
             stairs_window_min_s: { type: number, examples: [5] }
             stairs_window_max_s: { type: number, examples: [180] }
-            min_ascent_m: { type: number, examples: [2], description: Smallest ascent a scored segment may have. Optional; the app keeps its default when missing. }
-            max_ascent_m: { type: number, examples: [120], description: Largest ascent a scored segment may have. Optional; the app keeps its default when missing. }
+            min_ascent_m: { type: number, minimum: 2, maximum: 120, examples: [2], description: Smallest ascent a scored segment may have; below max_ascent_m. Optional; the app keeps its default when missing. }
+            max_ascent_m: { type: number, minimum: 2, maximum: 120, examples: [120], description: Largest ascent a scored segment may have. Optional; the app keeps its default when missing. }
           additionalProperties: true
 
     BuildingFlippedEvent:

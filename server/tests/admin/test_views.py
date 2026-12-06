@@ -145,6 +145,32 @@ def test_season_pause_action(admin: Admin, monkeypatch: pytest.MonkeyPatch) -> N
     assert q(admin, "SELECT paused FROM season") is False
 
 
+@pytest.mark.parametrize("site", ["same-site", "cross-site"])
+def test_actions_from_other_sites_are_refused(
+    admin: Admin, site: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """W5-10: a link on api. or grafana. (same site, other origin) cannot pause a season."""
+    from app.seasons import state
+
+    monkeypatch.setattr(state, "_publish", lambda *_: None)
+    now = datetime.now(UTC)
+    add_season(
+        admin,
+        f"{now - timedelta(days=1):%Y-%m-%dT%H:%M}",
+        f"{now + timedelta(days=9):%Y-%m-%dT%H:%M}",
+    )
+    season_id = q(admin, "SELECT id FROM season")
+    response = admin.client.get(
+        f"/admin/season/action/pause?pks={season_id}", headers={"Sec-Fetch-Site": site}
+    )
+    assert response.status_code in (302, 303)  # to the login page
+    assert q(admin, "SELECT paused FROM season") is False
+    same = admin.client.get(
+        f"/admin/season/action/pause?pks={season_id}", headers={"Sec-Fetch-Site": "same-origin"}
+    )
+    assert same.status_code == 302 and q(admin, "SELECT paused FROM season") is True
+
+
 def test_season_paused_is_not_a_form_field(admin: Admin) -> None:
     add_season(admin, "2027-01-01T00:00", "2027-02-01T00:00")
     season_id = q(admin, "SELECT id FROM season")
@@ -303,6 +329,11 @@ def test_classifier_config_versions(admin: Admin, caplog: pytest.LogCaptureFixtu
     assert q(admin, row.format("thresholds->>'stairs_vert_speed_max_mps'")) == "1.1"
     assert q(admin, row.format("created_by_hash"))  # the admin's hash, not the e-mail
     assert admin.email not in q(admin, row.format("created_by_hash"))
+    assert q(admin, row.format("thresholds->>'min_ascent_m' IS NULL")) is True  # empty: left out
+    with_ascent = {**new, "version": "rules-3", "min_ascent_m": 3, "max_ascent_m": 60}
+    assert post(admin, "classifier-config/create", with_ascent).status_code == 302
+    assert q(admin, row.replace("rules-2", "rules-3").format("thresholds->>'min_ascent_m'")) == "3.0"
+    refused(post(admin, "classifier-config/create", {**new, "version": "r4", "min_ascent_m": 1}), "")
     new_id = q(admin, row.format("id"))
     with caplog.at_level(logging.INFO, logger="floorwars.admin.audit"):
         assert (

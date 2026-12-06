@@ -59,7 +59,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.rate_limiter = ValkeyRateLimiter(valkey) if valkey is not None else None
     install_problem_handlers(app)
 
-    @app.get("/healthz", include_in_schema=False)
+    # HEAD too: free uptime monitors (UptimeRobot) probe with HEAD and got 405.
+    @app.api_route("/healthz", methods=["GET", "HEAD"], include_in_schema=False)
     def healthz() -> dict[str, str]:
         """Liveness probe for Docker, Caddy and uptime checks. No auth, no DB access."""
         return {"status": "ok"}

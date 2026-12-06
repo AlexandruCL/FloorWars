@@ -30,7 +30,8 @@ from typing import Literal
 
 from sqlalchemy.orm import Session
 
-from app.api.problems import ProblemError, forbidden, unauthorized
+from app.api.problems import ProblemError, forbidden, too_many_requests, unauthorized
+from app.auth.ratelimit import RateLimiter
 from app.checkins import geofence, repository
 from app.config import Settings
 from app.qr_token import (
@@ -43,8 +44,30 @@ from app.qr_token import (
     key_from_hex,
     verify,
 )
+from app.valkey import ValkeyError
 
 logger = logging.getLogger("floorwars.checkins")
+
+# W5-10 review (2026-12-06): every check-in inserts a row under the user lock, and a pick needs no
+# token, so a loop could grow ``checkin`` without bound. Fails OPEN without a limiter or when
+# Valkey fails: check-in is the core flow, and the user lock still serialises one user's calls.
+CHECKINS_PER_HOUR = 30
+HOUR_S = 3600
+
+
+def enforce_checkin_limit(limiter: RateLimiter | None, user_id: uuid.UUID) -> None:
+    """One token from the user's check-in bucket; 429 when empty."""
+    if limiter is None:
+        logger.warning("rate limiter not configured: check-in not limited")
+        return
+    try:
+        decision = limiter.hit("checkin:user", str(user_id), CHECKINS_PER_HOUR, HOUR_S)
+    except ValkeyError:
+        logger.warning("rate limiter unavailable: check-in not limited")
+        return
+    if not decision.allowed:
+        logger.info("rate limited", extra={"limit": "checkin:user"})
+        raise too_many_requests("Too many check-ins.", decision.retry_after_s)
 
 _P = "urn:floorwars:problem:"
 QR_MALFORMED = _P + "qr-malformed"

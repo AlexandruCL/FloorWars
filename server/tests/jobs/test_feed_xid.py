@@ -56,17 +56,22 @@ def _ids(user: Climber, since: int = 0) -> list[int]:
     return [item["event_id"] for item in body["items"]]
 
 
-def test_a_later_commit_of_a_lower_id_is_not_skipped(world: World) -> None:
+def test_an_open_transaction_between_two_writers_does_not_hide_an_event(world: World) -> None:
+    """W5-10 review: xids older < middle < younger; the younger writer commits id N, the older one
+    commits N+1, the middle one stays open. The former ``txid < xmin`` filter returned only N+1
+    and the next poll (since=N+1) never saw N."""
     user = world.climber()
-    with transaction() as first, transaction() as second:
-        low = _flip(first, world)
-        high = _flip(second, world)
-        second.commit()
-        # The higher id is committed, but the lower one is still in flight: nothing yet.
-        assert _ids(user) == []
-        first.commit()
-    assert low < high
-    assert _ids(user) == [low, high]
+    with transaction() as older, transaction() as middle, transaction() as younger:
+        for conn in (older, middle, younger):  # xids in this order
+            conn.execute(text("SELECT pg_current_xact_id()"))
+        lock_feed(younger)
+        low = _flip(younger, world)
+        younger.commit()
+        lock_feed(older)
+        high = _flip(older, world)
+        older.commit()
+        assert _ids(user) == [low, high]  # middle is still open
+    assert _ids(user, high) == []
 
 
 def test_an_older_transaction_cannot_insert_behind_a_younger_one(world: World) -> None:

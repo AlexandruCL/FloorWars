@@ -223,6 +223,8 @@ class SeasonView(_View, model=Season):
     async def on_model_change(
         self, data: dict[str, Any], model: Any, is_created: bool, request: Request
     ) -> None:
+        if not is_created and model.closed_at is not None:
+            raise ValueError("A closed season cannot be edited: its results are final.")
         starts = data.pop("starts_at").replace(tzinfo=UTC)
         ends = data.pop("ends_at").replace(tzinfo=UTC)
         if starts >= ends:
@@ -429,6 +431,12 @@ def _config_form(defaults: dict[str, float]) -> type[Form]:
             default=defaults.get(name),
             validators=[InputRequired(), NumberRange(min=low, max=high)],
         )
+    for name, (low, high) in config_store.OPTIONAL_BOUNDS.items():
+        fields[name] = FloatField(
+            f"{name} (optional: empty keeps the app's default)",
+            default=defaults.get(name),
+            validators=[Optional(), NumberRange(min=low, max=high)],
+        )
     return type("ClassifierConfigForm", (Form,), fields)
 
 
@@ -468,6 +476,9 @@ class ClassifierConfigView(_View, model=ClassifierConfig):
         self, data: dict[str, Any], model: Any, is_created: bool, request: Request
     ) -> None:
         values = {name: data.pop(name) for name in config_store.THRESHOLD_BOUNDS}
+        for name in config_store.OPTIONAL_BOUNDS:
+            if (value := data.pop(name, None)) is not None:
+                values[name] = value
         data["thresholds"] = config_store.check_thresholds(values)
         version = data["version"]
         taken = await self.run(

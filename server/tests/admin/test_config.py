@@ -121,6 +121,29 @@ def test_bounds_refused(changes: dict[str, object], message: str) -> None:
         config_store.check_thresholds({**RULES_1, **changes})
 
 
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"min_ascent_m": 1.9}, "between"),
+        ({"max_ascent_m": 121.0}, "between"),
+        ({"min_ascent_m": 10.0, "max_ascent_m": 10.0}, "below"),
+        ({"min_ascent_m": "3"}, "number"),
+    ],
+)
+def test_optional_bounds_refused(changes: dict[str, object], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        config_store.check_thresholds({**RULES_1, **changes})
+
+
+def test_optional_thresholds_accepted() -> None:
+    """Contract 0.11.0: min_ascent_m and max_ascent_m are optional, one or both."""
+    both = config_store.check_thresholds({**RULES_1, "min_ascent_m": 3, "max_ascent_m": 60.0})
+    assert both["min_ascent_m"] == 3.0 and both["max_ascent_m"] == 60.0
+    only_min = config_store.check_thresholds({**RULES_1, "min_ascent_m": 2.0})
+    assert "max_ascent_m" not in only_min
+    assert "min_ascent_m" not in config_store.check_thresholds(dict(RULES_1))
+
+
 def test_missing_name_refused() -> None:
     values = dict(RULES_1)
     del values["stairs_window_max_s"]

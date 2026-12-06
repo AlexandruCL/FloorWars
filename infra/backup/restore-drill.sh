@@ -23,10 +23,10 @@ install -d -m 0700 "$drill_dir"
 trap 'rm -rf "$drill_dir"' EXIT
 
 t0=$(date +%s)
-# The inner script runs as root only to write the config from the secrets; every pgBackRest and
+# Only the two pgBackRest secrets are mounted (W5-10). The inner script runs as root only to write the config from the secrets; every pgBackRest and
 # Postgres command runs as postgres. Memory-capped for the 4 GiB VM.
 docker run --rm --name fw-restore-drill --memory 1g \
-  -v "$secrets":/run/secrets:ro -v "$drill_dir":/drill \
+  -v "$secrets"/pgbackrest_azure_key:/run/secrets/pgbackrest_azure_key:ro   -v "$secrets"/pgbackrest_cipher_pass:/run/secrets/pgbackrest_cipher_pass:ro   -v "$drill_dir":/drill \
   -v "$(dirname "$(readlink -f "$0")")":/backup:ro \
   -e BACKUP_AZURE_ACCOUNT="$account" -e BACKUP_AZURE_CONTAINER="$container" \
   -e RESTORE_ARGS="$*" --entrypoint bash "$image" /backup/restore-drill-inner.sh

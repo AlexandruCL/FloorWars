@@ -1,6 +1,7 @@
 """POST /v1/checkins with method=pick, 24-hour check-ins and the building-switch lock (W5-2)."""
 
 import re
+import uuid
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
@@ -200,3 +201,27 @@ def test_climb_after_pick_is_verified(make_app: Callable[..., TestClient]) -> No
     assert [a["id"] for a in result["accepted"]] == [item["id"]], result
     status = scalar(world.client, "SELECT status FROM climb_segment WHERE id = :i", i=item["id"])
     assert status == "verified"
+
+
+@pytest.mark.skipif(not TEST_VALKEY_URL, reason="FLOORWARS_TEST_VALKEY_URL not set")
+def test_checkins_are_rate_limited(ctx: Ctx, monkeypatch: pytest.MonkeyPatch) -> None:
+    """W5-10: a renewal loop gets 429 after CHECKINS_PER_HOUR calls and stores no more rows."""
+    from app.checkins import service
+
+    monkeypatch.setattr(service, "CHECKINS_PER_HOUR", 2)
+    assert _pick(ctx, ctx.building_id).status_code == 201
+    assert _pick(ctx, ctx.building_id).status_code == 201
+    response = _pick(ctx, ctx.building_id)
+    assert response.status_code == 429, response.text
+    assert int(response.headers["Retry-After"]) >= 1
+    with ctx.client.app.state.sessionmaker() as db:  # type: ignore[attr-defined]
+        rows = db.execute(
+            text("SELECT count(*) FROM checkin WHERE user_id = :u"), {"u": ctx.user_id}
+        ).scalar_one()
+    assert rows == 2
+
+
+def test_checkin_limit_fails_open_without_a_limiter() -> None:
+    from app.checkins import service
+
+    service.enforce_checkin_limit(None, uuid.uuid4())  # no exception: check-in stays available
