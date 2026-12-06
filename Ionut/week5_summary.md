@@ -25,10 +25,11 @@
 - **Dependabot #120-#123:** none older than 14 days (#123 also fails CI); each PR has a comment
   with the date it becomes mergeable.
 
-## Ionut's next step on the VM: deploy #126 (first item)
+## Deploy of #126: done 2026-12-06 16:43
 
-Production (`5246982`) still has the pool deadlock found by the load test until this deploy. Pilot
-load is far below the trigger (about 30 uploads/s), but it is a known bug.
+Production runs `e479374` (`last_good` 5246982): healthz GET and HEAD 200, restore drill 58 s.
+The first attempt at 16:35 ran before CI had pushed the image and re-pinned itself. The steps
+below stay as the reference for the next deploy.
 
 Nothing in #126 changes `infra/deploy.sh`, so no reinstall of the deploy script is needed.
 

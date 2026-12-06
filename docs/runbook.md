@@ -434,6 +434,9 @@ Done on the VM on 2026-12-06 (ops log below). The full step lists are in `infra/
 | 2026-12-06 15:40 | `7a4c3c2` | Rollback rehearsal: `deploy.sh rollback` (no migrations) | 22.5 s, healthz 200 |
 | 2026-12-06 15:41 | `5246982` | Rollback rehearsal: roll forward | 23.3 s, healthz 200; `current` 5246982, `last_good` 7a4c3c2 |
 | 2026-12-06 15:42 | `5246982` | Restore drill (`restore-drill.sh`, newest full plus WAL) | **59 s** (target under 3600 s): files 50 s, WAL replay done at 57 s; `user` 3, `climb_segment` 4, `team_building_score` 2, `game_event` 2; one harmless warning (`unknown group 'root' in backup manifest`) |
+| 2026-12-06 16:35 | `e479374` | Deploy of the W5-10 / k6 fixes (#126, #127), started before CI had pushed the image | Image pull failed (`not found`); `deploy.sh` re-pinned `5246982` by itself, healthz 200 throughout. Wait for the server workflow to finish before deploying |
+| 2026-12-06 16:43 | `e479374` | Same deploy, image present (no new migration) | Done in 37 s; healthz GET 200 and **HEAD 200** (was 405); `current` e479374, `last_good` 5246982 |
+| 2026-12-06 16:43 | `e479374` | Restore drill, now with only the two `pgbackrest_*` secrets mounted | **58 s**: files 51 s, WAL replay done at 57 s; same row counts and checksums as at 15:42 |
 
 The runbook's `ssh deploy@<VM_IP>` form was replaced by `sudo /srv/floorwars/deploy.sh` on the VM (same script; the deploy key is not on Ionut's current PC).
 
