@@ -47,7 +47,7 @@ UptimeRobot monitor can go back to a plain HTTP(s) check if wanted.
 ## Week 6 (end of the project)
 
 - D.5 with Cristea: share card from a real session; threshold version via `GET /v1/config`.
-- `DELETE /me` on a test user against production (`w5_check.py --delete`).
+- `DELETE /me` on a test user against production (`tools/e2e/e2e_check.py --export --delete`, added in Week 6; no `w5_check.py` exists).
 - W5-9 battery runs.
 - The "Moved to Week 6" items in `Ionut/week5_review_findings.md` (backup SAS and soft delete,
   admin network, GDPR G1/G2, sticker design, admin OTP bucket, geofence, job engine, rebuild of
