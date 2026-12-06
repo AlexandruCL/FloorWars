@@ -209,6 +209,10 @@ Re-pins the sha in `/srv/floorwars/last_good` without running migrations. Migrat
 expand-only (plan 7.7), so the previous image works on the newer schema. A bad classifier
 threshold is reverted in the database `config` table, not by a deploy.
 
+**Rolling back across `0010_checkin_pick` (Week 5, release `5246982`):** the Week 4 image has no
+`pick` check-in method, so the new app's pick check-in gets 422 and the app can check in only by
+QR until the newer image is back. The database stays consistent (W5-10 review of #113).
+
 `deploy.sh` takes the list of required secrets from the compose file of the tag it checks out,
 so a rollback to a pre-Week-2 tag needs only that tag's four secrets. **That tag brings back the
 secret files of its own tree, including its `database_url`, which before section 11 is the
@@ -415,7 +419,7 @@ Done on the VM on 2026-12-06 (ops log below). The full step lists are in `infra/
 - **Setup, once:** an Azure storage account in a second allowed EU region (Standard, StorageV2, LRS, public blob access off, TLS 1.2) with a private container `floorwars-backup`; a cipher passphrase from `openssl rand -base64 48`, also kept in your password manager (the backups cannot be read without it); `sops infra/secrets/backup.enc.env` with `PGBACKREST_AZURE_KEY` and `PGBACKREST_CIPHER_PASS`; `BACKUP_AZURE_ACCOUNT` in `infra/.env` on the VM; deploy as usual, then straight away `stanza-create`, `check`, a first full with `infra/backup/backup.sh full`, install `floorwars-backup.cron` into `/etc/cron.d`, and `pgbackrest info`. The Week 5 deploy refuses to start without both secrets.
 - **Schedule and targets:** weekly full and daily differential from host cron; retention 3 fulls and 7 differentials; WAL archiving every 60 s at most (RPO about a minute, target 5 minutes); alert when the last success is older than 26 hours (it fires until the first backup succeeds).
 - **Restore drill:** `time sudo /srv/floorwars/repo/infra/backup/restore-drill.sh` restores into a throw-away container (1 GiB cap, no port) and never touches the live database; it prints files restored, WAL replayed and total seconds. RTO target under 3600 s. Paste the output, date and commit into the ops log below. Point in time: `restore-drill.sh --type=time "--target=<UTC time>"`.
-- **Real restore:** stop `api` and `postgres`, move the data directory aside, run `pgbackrest --stanza=floorwars restore` in a one-off container of the same image with the same mounts, start the stack. Rehearse with the drill first.
+- **Real restore:** stop `api` and `postgres`, move the data directory aside, run `pgbackrest --stanza=floorwars restore` in a one-off container of the same image with the same mounts, start the stack. Rehearse with the drill first. **GDPR:** a restore brings back accounts deleted after the backup (W5-10, G1); before reopening, find the `account deleted` lines since the backup (logger `app.me.gdpr` in Loki, kept 7 days; `user` is `sha256(user id)[:32]`), match them against the restored `user.id` values and delete those users again with `app.me.gdpr.delete_user` in a one-off api container. Week 6 keeps these ids longer than the backup retention.
 - **Rollback rehearsal:** note `/srv/floorwars/current` and `last_good`; `time ssh deploy@<VM_IP> <sha of main>`; check `/healthz` and `tools/e2e/e2e_check.py`; `time ssh deploy@<VM_IP> rollback` (re-pins the previous API tag, runs no migrations); check; roll forward; record the three durations. A rollback does not roll back the Caddy and Postgres images (they follow `:main`; pin with `CADDY_TAG` and `POSTGRES_TAG` in `infra/.env`) or migrations.
 - **Downgrade note (0006_landing_scan):** downgrading it drops `landing_scan` but leaves the scan effects (points in `team_building_score`, `building_claim` owners, `game_event` rows). Restore from backup if a downgrade is ever needed.
 

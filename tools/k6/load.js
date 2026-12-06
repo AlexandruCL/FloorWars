@@ -31,7 +31,7 @@ const flips = new Counter('fw_flip_frames');
 const sockets = new Counter('fw_sockets_opened');
 
 export const options = smoke
-  ? { vus: 1, iterations: 3 }
+  ? { scenarios: { smoke: { executor: 'shared-iterations', exec: 'upload', vus: 1, iterations: 3 } } }
   : {
       scenarios: {
         uploads: {
