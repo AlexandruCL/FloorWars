@@ -2,8 +2,8 @@ name: release
 
 # A pushed v* tag builds the signed release APK and publishes it on GitHub Releases.
 # workflow_dispatch is a dry run: the same build and signature check, nothing published.
-# Pull requests never run this workflow. Repo-level secrets are still readable by anyone with
-# write access (a workflow on their own branch), so docs/runbook.md says where they live.
+# Pull requests never run this workflow. The keystore secrets live in the `release` environment,
+# which only v* tags and main may use (repo-level secrets are readable from any branch).
 on:
   push:
     tags: ["v*"]
@@ -26,6 +26,7 @@ jobs:
     name: signed release APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    environment: release
     permissions:
       contents: write # gh release create
     defaults:
