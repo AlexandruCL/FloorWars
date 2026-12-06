@@ -158,6 +158,7 @@ jobs:
           tags: floorwars-api:scan
           cache-from: type=gha,scope=floorwars-api
           cache-to: type=gha,mode=max,scope=floorwars-api
+          no-cache-filters: runtime # apt upgrade must see new Debian security fixes, never a cached layer
 
       # v0.36.0 (2026-04-22), pinned by commit; the tag is a movable reference.
       - name: Trivy scan
@@ -180,6 +181,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=floorwars-api
           cache-to: type=gha,mode=max,scope=floorwars-api
+          no-cache-filters: runtime # apt upgrade must see new Debian security fixes, never a cached layer
 
   # Own Caddy (caddy-ratelimit) and Postgres (pgBackRest) images. amd64 only: the VM is amd64, and
   # xcaddy under qemu for arm64 would take far longer. Pull requests build without pushing; main
