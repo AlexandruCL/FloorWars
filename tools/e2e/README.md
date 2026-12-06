@@ -31,3 +31,16 @@ Tests of the flow against an in-memory fake of the endpoints: `python -m pytest 
 ## Week 4 reads and the socket
 
 After joining a team the script also calls `GET /seasons`, `GET /me/season-stats?season_id=`, `GET /me/segments` and `GET /me/events`, then opens `WS /v1/ws?since=0` (bearer header, `websockets`, installed with uvicorn) and checks the replay is ascending. With `--upload` the socket stays open during the uploads and the script prints how many `building_flipped` frames arrived; a flip needs an owner change, so zero is a note, not a failure.
+
+## `--export` and `--delete` (Week 6, GDPR on a test user)
+
+```powershell
+.venv\Scripts\python.exe tools\e2e\e2e_check.py --email fresh-test@example.com --export --delete
+```
+
+Use a fresh test e-mail, never a real player's account: `--delete` removes the account. The script asks you to type the e-mail again before it starts. After the socket checks (and the check-in and upload, if asked) it:
+
+1. `--export`: calls `GET /me/export` and expects 200 with every `MyDataExport` section; it prints only the size of each list, never the content;
+2. `--delete`: reads `GET /leaderboards?scope=team` (200), calls `DELETE /me` (expects 204), then calls the board again with the same access token and expects 401. The refresh checks are skipped, because the account and its tokens are gone.
+
+The deleted token cannot read the board afterwards, so check that the leaderboard still loads in the app (or with another account). Tests: `test_e2e_gdpr.py`.

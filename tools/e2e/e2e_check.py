@@ -19,6 +19,10 @@ without points), upload a segment with a bad steps-per-metre ratio (expect rejec
 pressure_steps_mismatch), then read GET /buildings/{id}/standings and show each team's points
 before and after, so the team that gained shows even when it joined earlier. The fake segments
 are synthetic test data and add real points to your team in that building.
+
+Week 6: --export checks GET /me/export (prints only the section sizes); --delete deletes the
+account with DELETE /me and checks the same access token gets 401 afterwards. --delete asks you to
+type the e-mail again first; use a fresh test e-mail only.
 """
 
 from __future__ import annotations
@@ -125,6 +129,51 @@ def read_checks(base: str, access: str, season_id: Any) -> bool:
         f"last_event_id {feed['last_event_id']}" if good else f"HTTP {status}",
     )
     return ok
+
+
+EXPORT_SECTIONS = {
+    "exported_at",
+    "user",
+    "devices",
+    "memberships",
+    "checkins",
+    "segments",
+    "landing_scans",
+    "fraud_flags",
+    "sessions",
+    "receipts",
+}
+
+
+def gdpr_checks(base: str, access: str, *, export: bool, delete: bool) -> bool:
+    """Week 5 GDPR endpoints: GET /me/export, then DELETE /me and the dead token (contract 0.11)."""
+    if export:
+        status, data = call("GET", base, "/me/export", token=access)
+        good = status == 200 and isinstance(data, dict) and data.keys() >= EXPORT_SECTIONS
+        # Section sizes only: the export holds the e-mail and other personal data.
+        sizes = (
+            ", ".join(f"{k} {len(v)}" for k, v in data.items() if isinstance(v, list))
+            if good
+            else f"HTTP {status} {problem(data)}"
+        )
+        if not step(good, "GET /me/export", sizes):
+            return False
+    if not delete:
+        return True
+    board = "/leaderboards?scope=team"
+    status, page = call("GET", base, board, token=access)
+    if not step(
+        status == 200 and isinstance(page, dict),
+        "team leaderboard before the delete",
+        f"{len(page.get('entries') or [])} teams" if isinstance(page, dict) else f"HTTP {status}",
+    ):
+        return False
+    status, body = call("DELETE", base, "/me", token=access)
+    detail = f"HTTP {status}" + ("" if status == 204 else f" {problem(body)}")
+    if not step(status == 204, "DELETE /me", detail):
+        return False
+    status, _ = call("GET", base, board, token=access)
+    return step(status == 401, "the same access token is refused afterwards", f"HTTP {status}")
 
 
 def ws_url(base: str, since: int) -> str:
@@ -275,9 +324,20 @@ def main() -> int:
         action="store_true",
         help="after the check-in, run the segment upload flow (needs --qr-token-file)",
     )
+    parser.add_argument("--export", action="store_true", help="check GET /me/export")
+    parser.add_argument(
+        "--delete",
+        action="store_true",
+        help="DELETE /me at the end (deletes the account; use a fresh test e-mail)",
+    )
     args = parser.parse_args()
     if args.upload and not args.qr_token_file:
         parser.error("--upload needs --qr-token-file: the segments belong to a check-in")
+    if args.delete:
+        typed = input(f"--delete removes the account {args.email}. Type the e-mail to confirm: ")
+        if typed.strip() != args.email:
+            print("Not confirmed, nothing done.")
+            return 1
     base = args.base_url.rstrip("/") + "/v1"
 
     status, _ = call("POST", base, "/auth/otp", {"email": args.email})
@@ -354,6 +414,11 @@ def main() -> int:
 
     if sock is not None:
         sock.close()
+    if not gdpr_checks(base, access, export=args.export, delete=args.delete):
+        return 1
+    if args.delete:
+        print("Done (the refresh checks are skipped: the account is gone).")
+        return 0
     status, rotated = call(
         "POST", base, "/auth/refresh", {"refresh_token": tokens["refresh_token"]}
     )
