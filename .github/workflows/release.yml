@@ -1,0 +1,96 @@
+name: release
+
+# A pushed v* tag builds the signed release APK and publishes it on GitHub Releases.
+# workflow_dispatch is a dry run: the same build and signature check, nothing published.
+# Pull requests never run this workflow, so they never see the keystore secrets.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "22"
+  JAVA_VERSION: "17"
+  APK: app/android/app/build/outputs/apk/release/app-release.apk
+
+jobs:
+  apk:
+    name: signed release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write # gh release create
+    defaults:
+      run:
+        shell: bash # -eo pipefail, so a failing apksigner or keytool in a pipe fails the step
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # No build caches here: a cache written by another ref must not feed a signed release.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Install node modules (locked)
+        working-directory: app
+        run: npm ci
+
+      # Outside the workspace, so no later step can upload or commit it.
+      - name: Decode the release keystore
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_B64" ]; then
+            echo "::error::secret ANDROID_KEYSTORE_B64 is not set (docs/runbook.md, Release APK)"
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+
+      - name: Build the release APK
+        working-directory: app/android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --console=plain
+
+      # apksigner is not on PATH on ubuntu-latest; take it from the newest build-tools.
+      - name: Verify the signature is not the debug key
+        run: |
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          "$apksigner" verify --print-certs "$APK" | tee "$RUNNER_TEMP/certs.txt"
+          debug_sha256="$(keytool -exportcert -keystore app/android/app/debug.keystore \
+            -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)"
+          if grep -qi "SHA-256 digest: $debug_sha256" "$RUNNER_TEMP/certs.txt"; then
+            echo "::error::the APK is signed with the debug key"
+            exit 1
+          fi
+
+      - name: Publish on GitHub Releases
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$APK" --verify-tag \
+            --title "FloorWars $GITHUB_REF_NAME" \
+            --notes "Signed release APK built from $GITHUB_SHA. Uninstall a debug build first."
+
+      - name: Delete the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"
