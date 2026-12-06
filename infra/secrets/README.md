@@ -45,6 +45,13 @@ Postgres and Valkey read their own files (`postgres_password`, `valkey_password`
 | `qr_hmac_key` | api (`floorwars_qr_hmac_key`) | Week 2 | In `auth.enc.env`. 32 random bytes, hex (64 characters) |
 | `acs_access_key` | api (`floorwars_acs_access_key`) | Week 2 | In `acs.enc.env`. Azure Communication Services access key for the sign-in e-mails. The endpoint and the sender are not secret: `FLOORWARS_ACS_ENDPOINT` and `FLOORWARS_MAIL_FROM` in `infra/.env` |
 | `migration_database_url` | `migrate` service (`floorwars_database_url`) | Week 2 | `postgresql+psycopg://floorwars_migrator:...`; DDL rights, created by `infra/sql/roles.sql` (plan 7.7) |
+| `admin_session_key` | admin (session cookie signing) | Week 5 | In `admin.enc.env`. 32 random bytes, hex |
+| `pgbackrest_azure_key` | postgres, restore drill | Week 5 | In `backup.enc.env`. Storage account access key (Week 6: replace with a container SAS) |
+| `pgbackrest_cipher_pass` | postgres, restore drill | Week 5 | In `backup.enc.env`. Repository encryption pass (AES-256); losing it makes every backup unreadable |
+| `discord_webhook_url` | alertmanager | Week 5 | In `monitoring.enc.env`. Alert channel webhook |
+| `grafana_basic_hash` | caddy (Grafana basic auth) | Week 5 | In `monitoring.enc.env`. bcrypt hash from `caddy hash-password` |
+| `grafana_admin_password` | grafana | Week 5 | In `monitoring.enc.env` |
+| `exporter_db_password` | postgres-exporter | Week 5 | In `monitoring.enc.env`. Password of the read-only `floorwars_monitor` role |
 
 Week 2 auth secrets are in `auth.enc.env` (generated with Python's `secrets`, 32 bytes each):
 
@@ -66,9 +73,9 @@ database_url=postgresql+psycopg://postgres:<postgres_password>@postgres:5432/flo
 valkey_url=redis://:<valkey_password>@valkey:6379/0
 ```
 
-`deploy.sh` refuses to deploy if any of `database_url`, `valkey_url`, `postgres_password`,
-`valkey_password`, `jwt_signing_key`, `qr_hmac_key`, `acs_access_key`, `migration_database_url`
-is missing after decryption (`REQUIRED_SECRETS`), with the message `missing secret <name>`.
+`deploy.sh` reads the required names from the top-level `secrets:` of the checked-out
+`infra/docker-compose.yml` and refuses to deploy if any is missing or empty after decryption,
+with the message `missing secret <name>`. Each file is 0400, owned by the service that reads it.
 
 ## Encrypt and edit
 

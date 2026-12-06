@@ -90,6 +90,11 @@ class AdminAuth(AuthenticationBackend):
         return RedirectResponse(request.url_for("admin:login"), status_code=302)
 
     async def authenticate(self, request: Request) -> Response | bool:
+        # W5-10: SameSite=Strict does not stop requests from sibling subdomains (api., grafana.
+        # count as the same site), and SQLAdmin actions are GETs. Browsers send Sec-Fetch-Site;
+        # only the panel's own pages and typed URLs may act.
+        if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+            return False
         raw = request.session.get("user_id")
         if not raw:
             return False

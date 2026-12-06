@@ -245,6 +245,18 @@ def test_hourly_limit_counts_every_attempt(world: World) -> None:
     assert 1 <= int(response.headers["Retry-After"]) <= 600
 
 
+def test_daily_limit(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    """W5-10: at most SCANS_PER_DAY credited scans per user per day (sticker farming)."""
+    monkeypatch.setattr(service, "SCANS_PER_DAY", 1)
+    monkeypatch.setattr(service, "SCANS_PER_BUILDING", 5)  # so the per-building token is not hit
+    user = world.climber()
+    assert post_scan(user).status_code == 201
+    response = post_scan(user)
+    problem(response, 429)
+    assert int(response.headers["Retry-After"]) > service.BUILDING_PERIOD_S
+    assert scalar(world.client, "SELECT count(*) FROM landing_scan") == 1
+
+
 def test_limiter_unavailable_is_503(make_app: Callable[..., TestClient]) -> None:
     world = make_world(make_app(qr_hmac_key=KEY_HEX, valkey_url=None))
     problem(post_scan(world.climber()), 503)

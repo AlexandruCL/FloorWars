@@ -99,6 +99,10 @@ def current_user(
     except TokenError:
         raise unauthorized("Invalid or expired access token.") from None
     user = db.get(User, claims.user_id)
+    # End the read now: the endpoint runs in another threadpool thread, and a connection held
+    # while waiting for that thread deadlocked the pool under load (W5-8 k6, 2026-12-06).
+    # expire_on_commit=False keeps ``user`` loaded.
+    db.commit()
     if user is None:
         raise unauthorized("Invalid or expired access token.")
     return user

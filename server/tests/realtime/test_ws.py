@@ -14,6 +14,7 @@ from starlette.websockets import WebSocketDisconnect
 from app import leaderboards
 from app.api.v1 import ws
 from app.auth.tokens import AccessTokens
+from app.events.feed import lock_feed
 from app.segments.models import Flip
 from app.valkey import ValkeyClient
 from tests.events.helpers import AT, add_flip, join, other_season
@@ -160,11 +161,12 @@ def test_no_gap_and_no_duplicate_at_the_replay_live_edge(
         assert _ids(socket, 1) == [last]
 
 
-def test_a_lower_id_committed_after_the_replay_is_delivered(
+def test_an_event_committed_after_the_replay_is_delivered_live(
     world: World, vk: ValkeyClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Ids are assigned before commit: #9 commits after #10. The replay holds #10 back while #9 is
-    in flight (the xid8 feed filter), so both arrive live, once each, #9 first."""
+    """A writer holds the feed lock with its event uncommitted while the replay runs: the replay
+    does not see it, and it arrives live, once. (Writers take ``lock_feed``, so ids commit in
+    order; the former xmin filter is gone, W5-10.)"""
     user = world.climber("AC")
     real_page = ws._page
     ids: dict[str, int] = {}
@@ -173,6 +175,7 @@ def test_a_lower_id_committed_after_the_replay_is_delivered(
         if ids:
             return real_page(factory, user_id, since)
         with _state(world.client).sessionmaker() as late:
+            lock_feed(late)
             ids["late"] = late.execute(
                 text(
                     "INSERT INTO game_event (kind, season_id, building_id, to_team) "
@@ -180,21 +183,16 @@ def test_a_lower_id_committed_after_the_replay_is_delivered(
                 ),
                 {"s": world.season_id, "b": world.building_id, "t": world.team_ids["AC"]},
             ).scalar_one()  # not committed yet: invisible to the replay
-            ids["replayed"] = add_flip(world)
             result = real_page(factory, user_id, since)
             late.commit()
         _publish(world, vk, ids["late"], world.season_id)
-        _publish(world, vk, ids["replayed"], world.season_id)
-        time.sleep(0.3)  # let the hub dispatch both while the replay is still running
+        time.sleep(0.3)  # let the hub dispatch it while the replay is still running
         return result
 
     monkeypatch.setattr(ws, "_page", page)
     with world.client.websocket_connect("/v1/ws", headers=user.headers) as socket:
-        first = _ids(socket, 1)  # #9 first (replay or live), each event exactly once
-        assert ids["late"] < ids["replayed"]
-        assert first == [ids["late"]]
-        last = live_flip(world, vk)  # sentinel: a lost #10 fails here instead of blocking
-        assert _ids(socket, 1) == [ids["replayed"]]
+        assert _ids(socket, 1) == [ids["late"]]
+        last = live_flip(world, vk)  # sentinel: a duplicate of the late event fails here
         assert _ids(socket, 1) == [last]
 
 

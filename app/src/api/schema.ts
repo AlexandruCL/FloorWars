@@ -371,8 +371,8 @@ export interface paths {
         /**
          * Barometer-less fallback scan on a stair landing
          * @description For phones without a barometer: the user scans a sticker at the stairs of a building. The scan
-         *     identifies the building only, never a floor or storey number. Strict rate limit
-         *     (Inferred: the exact limit is a server setting the plan does not fix).
+         *     identifies the building only, never a floor or storey number. Rate limits: 6 attempts an hour,
+         *     one scan per building per 10 minutes and 12 credited scans a day per user (429 with Retry-After).
          */
         post: operations["createLandingScan"];
         delete?: never;
@@ -592,7 +592,7 @@ export interface components {
         MyDataExport: {
             /** Format: date-time */
             exported_at: string;
-            /** @description id, email, display_name, created_at, terms_accepted_at, age_confirmed_at. */
+            /** @description id, email, display_name, is_admin, created_at, terms_accepted_at, age_confirmed_at. */
             user: Record<string, never>;
             /** @description The devices that signed in (id, model, has_barometer, last_seen_at, created_at). */
             devices: Record<string, never>[];
@@ -600,13 +600,13 @@ export interface components {
             memberships: Record<string, never>[];
             /** @description Building, method and the validity window (valid_from, valid_to). Coordinates are never stored. */
             checkins: Record<string, never>[];
-            /** @description Every stored climb segment with its status, reason and points. */
+            /** @description Every stored climb segment with its status, reject_reason and points. */
             segments: Record<string, never>[];
             /** @description Every landing scan with its building, points and scanned_at. */
             landing_scans: Record<string, never>[];
             /** @description Anti-cheat flags on the user's segments (rule, created_at, resolved_at, resolution_note, the admin's note or null). */
             fraud_flags: Record<string, never>[];
-            /** @description The user's sign-in sessions (refresh tokens) without the token hash, such as device, created_at, expires_at and revoked_at. */
+            /** @description The user's sign-in sessions (refresh tokens) without the token hash: id, family_id, created_at, expires_at, revoked_at, rotated_at. */
             sessions: Record<string, never>[];
             /** @description The user's upload receipts (idempotency records) with their status and times. */
             receipts: Record<string, never>[];
@@ -908,7 +908,7 @@ export interface components {
                 /** @example 180 */
                 stairs_window_max_s: number;
                 /**
-                 * @description Smallest ascent a scored segment may have. Optional; the app keeps its default when missing.
+                 * @description Smallest ascent a scored segment may have; below max_ascent_m. Optional; the app keeps its default when missing.
                  * @example 2
                  */
                 min_ascent_m?: number;
@@ -1316,10 +1316,13 @@ export interface operations {
             /**
              * @description The check-in is refused. Problem types:
              *     - urn:floorwars:problem:building-unknown: the building does not exist (pick), or the QR
-             *       token or position does not match a building.
+             *       token names no building.
              *     - urn:floorwars:problem:building-locked: the user switched building less than 24 hours ago.
              *       The detail carries the unlock time (ISO 8601, UTC).
-             *     Inferred: a QR token that is invalid or outside its time window also answers 403.
+             *     - urn:floorwars:problem:qr-malformed, qr-invalid, qr-expired, qr-not-yet-valid: the QR
+             *       token cannot be read, has a bad signature or key, or is outside its time window.
+             *     - urn:floorwars:problem:outside-geofence, location-inaccurate (geofence): the position is
+             *       in no building, or its accuracy is too poor.
              */
             403: {
                 headers: {
@@ -1330,6 +1333,16 @@ export interface operations {
                 };
             };
             422: components["responses"]["ValidationError"];
+            429: components["responses"]["TooManyRequests"];
+            /** @description QR check-in is not configured on this server (qr-unavailable). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     uploadSegments: {

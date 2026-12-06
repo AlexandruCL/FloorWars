@@ -181,6 +181,46 @@ def test_close_due_closes_only_ended_seasons_once(ended: Ended) -> None:
         assert db.get(SeasonResult, running) is None
 
 
+def test_a_closed_season_cannot_be_paused_or_resumed(
+    ended: Ended, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """W5-10: resuming a closed season published season_state with a past ends_at."""
+    from app.seasons import state
+
+    monkeypatch.setattr(state, "_publish", lambda *_: None)
+    with ended.db() as db:
+        assert close_season(db, ended.season_id, AFTER)
+    with ended.db() as db:
+        state.set_paused(db, ended.season_id, True, AFTER)
+    with ended.db() as db:
+        assert db.get(Season, ended.season_id).paused is False  # type: ignore[union-attr]
+        kinds = "SELECT count(*) FROM game_event WHERE kind = 'season_state'"
+        assert db.execute(text(kinds)).scalar_one() == 0
+
+
+def test_one_failing_season_does_not_stop_the_run(
+    ended: Ended, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.seasons.close as close
+
+    real = close.close_season
+    calls: list[int] = []
+
+    def flaky(db: Session, season_id: int, now: datetime) -> bool:
+        calls.append(season_id)
+        if len(calls) == 1:
+            raise ValueError("ends_at moved")
+        return real(db, season_id, now)
+
+    with ended.db() as db:
+        later = _season(db, ENDS - timedelta(days=30), ENDS - timedelta(days=16))
+        db.commit()
+    monkeypatch.setattr(close, "close_season", flaky)
+    with ended.db() as db:
+        assert close.close_due_seasons(db, AFTER) == 1
+    assert len(calls) == 2 and later in calls
+
+
 def test_close_exactly_at_ends_at(ended: Ended) -> None:
     with ended.db() as db:
         assert close_due_seasons(db, ENDS) == 1

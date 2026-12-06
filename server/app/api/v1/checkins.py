@@ -11,7 +11,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Body
 from pydantic import BaseModel, ConfigDict, Field, StrictStr
 
-from app.api.deps import AppSettings, CurrentUser, DbSession
+from app.api.deps import AppSettings, CurrentUser, DbSession, Limiter
 from app.api.problems import problem_doc
 from app.checkins import service
 
@@ -70,6 +70,7 @@ class Checkin(BaseModel):
             "(building-locked, the detail ends with the unlock time)."
         ),
         422: problem_doc("The body does not match the schema."),
+        429: problem_doc("More than 30 check-ins in an hour; retry after Retry-After."),
         503: problem_doc("QR check-in is not configured on this server."),
     },
     operation_id="createCheckin",
@@ -79,8 +80,10 @@ def create_checkin(
     user: CurrentUser,
     db: DbSession,
     settings: AppSettings,
+    limiter: Limiter,
 ) -> Checkin:
     """Check in by signed QR token, pick or geofence. A check-in is valid for 24 hours."""
+    service.enforce_checkin_limit(limiter, user.id)
     if isinstance(body, QrCheckinRequest):
         created = service.checkin_by_qr(db, settings, user.id, body.qr_token)
     elif isinstance(body, PickCheckinRequest):

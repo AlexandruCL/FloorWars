@@ -20,6 +20,7 @@ from celery import Celery  # type: ignore[import-untyped]
 from celery.schedules import crontab  # type: ignore[import-untyped]
 from celery.signals import setup_logging  # type: ignore[import-untyped]
 from sqlalchemy import Engine
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings, get_settings
@@ -100,8 +101,12 @@ def make_partitions(now: datetime | None = None) -> int:
 def retention(now: datetime | None = None) -> dict[str, int]:
     """Drop old partitions, purge old rejections, delete old events: three transactions."""
     at = now or datetime.now(UTC)
-    with _engine().begin() as conn:
-        partitions = len(drop_old_partitions(conn, at))
+    try:
+        with _engine().begin() as conn:
+            partitions = len(drop_old_partitions(conn, at))
+    except OperationalError:  # lock_timeout: a long reader held the parent; tomorrow's run retries
+        logger.warning("partition drop skipped: lock timeout")
+        partitions = 0
     with _session() as db:
         receipts, flags = purge_rejected(db, at)
         db.commit()

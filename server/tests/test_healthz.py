@@ -13,3 +13,11 @@ def test_healthz_returns_ok() -> None:
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_healthz_answers_head() -> None:
+    # The free UptimeRobot HTTP monitor only sends HEAD.
+    response = make_client().head("/healthz")
+
+    assert response.status_code == 200
+    assert response.content == b""

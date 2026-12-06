@@ -150,7 +150,13 @@
 	respond 403
 	log {
 		output stdout
-		format json
+		# W5-10 (GDPR): the user search is ?search=<e-mail>; keep it out of Loki.
+		format filter {
+			request>uri query {
+				delete search
+			}
+			wrap json
+		}
 	}
 }
 
