@@ -324,7 +324,9 @@ services:
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     networks: [monitoring]
-    deploy: {resources: {limits: {memory: 384m}}} # measured 250 MiB under light load
+    # 384m thrashed on the VM: the page cache counts against the limit, so Grafana 13 re-read its files
+    # from disk (636 GB block I/O in 1.5 h, every API call timed out). 768m leaves room for the cache.
+    deploy: {resources: {limits: {memory: 768m}}}
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     logging: *logging
