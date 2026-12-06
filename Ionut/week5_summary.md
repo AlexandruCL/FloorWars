@@ -25,12 +25,16 @@
 - **Dependabot #120-#123:** none older than 14 days (#123 also fails CI); each PR has a comment
   with the date it becomes mergeable.
 
-## Ionut's next step on the VM: deploy #126
+## Ionut's next step on the VM: deploy #126 (first item)
+
+Production (`5246982`) still has the pool deadlock found by the load test until this deploy. Pilot
+load is far below the trigger (about 30 uploads/s), but it is a known bug.
 
 Nothing in #126 changes `infra/deploy.sh`, so no reinstall of the deploy script is needed.
 
 ```sh
-ssh -i ~/.ssh/floorwars_deploy deploy@<VM_IP> deploy <SHA of the #126 merge commit>
+git ls-remote https://github.com/AlexandruCL/FloorWars refs/heads/main   # latest main, after #127
+ssh -i ~/.ssh/floorwars_deploy deploy@<VM_IP> deploy <that SHA>
 curl -s https://api.floorwars.me/healthz                  # {"status":"ok"}
 curl -sI https://api.floorwars.me/healthz | head -1       # HTTP/2 200 (was 405)
 time sudo /srv/floorwars/repo/infra/backup/restore-drill.sh   # now mounts only the 2 backup secrets
