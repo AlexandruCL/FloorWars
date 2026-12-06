@@ -180,4 +180,22 @@ Each threshold change, with the evidence for it. A proposed change is not in the
 
 ## Load test (Week 5)
 
-k6 (`tools/k6`) runs on the local stack only, 4.5 minutes per run, with tokens that last 15 minutes. Not run yet, so there are no numbers: throughput, p95 latency and error rate are pending.
+k6 (`tools/k6`) runs on the local stack only, 4.5 minutes per run, with tokens that last 15 minutes.
+
+Setup (2026-12-06): Windows 11 laptop, 12 CPUs, Docker Desktop with 7.6 GiB, no CPU limits on the
+containers; `docker-compose.yml` + `compose.local.yml` (2 api replicas behind Caddy, Postgres,
+Valkey, worker); k6 1.8.3 in Docker on the `edge` network; 200 seeded users, 2 teams, **all on one
+building** (worst case: every upload locks the same `team_building_score` rows); uploads of 3
+segments ramp to a peak of `PEAK_RPS` requests/s (1 min to half, 3 min to the peak, 30 s down; 60 in runs 1-2, 16 in run 3) with 100 WebSockets open.
+
+| Run | Code | Requests/s served | p50 | p95 | Errors | Notes |
+|---|---|---|---|---|---|---|
+| 1 | `5246982` (deployed) | 15.5 | 86 ms | 60 s (timeout) | **13.7 %** | Replica `api-2` stalled from about 30 rps: `QueuePool limit of size 10 overflow 10 reached` in `current_user`, all containers near 0 % CPU, even `/healthz` timed out. Pool deadlock: a request held a connection while waiting for a threadpool thread, and every thread waited for a connection |
+| 2 | `a5cc7a0` (PR #126: `current_user` commits after the lookup) | 25.0 | 4.4 s | 19.9 s | 0.20 % | No stall. 12,358 segments accepted, 8,162 rejected (overlap and the per-user caps, expected with 200 users at this rate); 269,200 flip frames to the 100 sockets, all 100 sessions lasted the whole run. First saturated resource: **Postgres at about 1 core** (100-110 % CPU) serialising on the one building's score rows; api replicas 20-55 % each |
+| 3 | `a5cc7a0` | 10.2 (peak 16) | 62 ms | 106 ms (p90 76 ms, p99 6.7 s, max 9.4 s) | 0.00 % | Both thresholds pass (p95 < 500 ms, errors < 2 %). 8,267 segments accepted, 100 rejected; 100 sockets the whole run. The p99 tail is a few requests waiting seconds on the hot building's row locks |
+
+Reading: the pool deadlock (run 1) was a real defect, fixed in #126. With it fixed, the stack serves
+about 25 uploads/s (75 segments/s) on one hot building at saturation, and at a 16 uploads/s peak
+the p95 < 500 ms threshold holds (run 3); the knee is between 16 and about 25 uploads/s. The pilot (tens of users, uploads every few minutes, many
+buildings) is two orders of magnitude below. Not measured: the VM (2 vCPU, 4 GiB), several
+buildings, and the exact knee (Week 6 if time allows).

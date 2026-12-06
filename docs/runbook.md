@@ -209,6 +209,10 @@ Re-pins the sha in `/srv/floorwars/last_good` without running migrations. Migrat
 expand-only (plan 7.7), so the previous image works on the newer schema. A bad classifier
 threshold is reverted in the database `config` table, not by a deploy.
 
+**Rolling back across `0010_checkin_pick` (Week 5, release `5246982`):** the Week 4 image has no
+`pick` check-in method, so the new app's pick check-in gets 422 and the app can check in only by
+QR until the newer image is back. The database stays consistent (W5-10 review of #113).
+
 `deploy.sh` takes the list of required secrets from the compose file of the tag it checks out,
 so a rollback to a pre-Week-2 tag needs only that tag's four secrets. **That tag brings back the
 secret files of its own tree, including its `database_url`, which before section 11 is the
@@ -410,26 +414,36 @@ Sections for backup, restore and rollback wait for `w5-ops-sec`; monitoring for 
 
 ## 16. Week 5: security, backups, restore drill and rollback rehearsal (Ionut, on the VM)
 
-Facts from `w5-ops-sec` (branch `feat/w5-ops-security`); none of it has run on the VM. The full step lists are in `infra/backup/README.md` on that branch; this section is the summary and the order.
+Done on the VM on 2026-12-06 (ops log below). The full step lists are in `infra/backup/README.md`; this section is the summary and the order.
 
 - **Setup, once:** an Azure storage account in a second allowed EU region (Standard, StorageV2, LRS, public blob access off, TLS 1.2) with a private container `floorwars-backup`; a cipher passphrase from `openssl rand -base64 48`, also kept in your password manager (the backups cannot be read without it); `sops infra/secrets/backup.enc.env` with `PGBACKREST_AZURE_KEY` and `PGBACKREST_CIPHER_PASS`; `BACKUP_AZURE_ACCOUNT` in `infra/.env` on the VM; deploy as usual, then straight away `stanza-create`, `check`, a first full with `infra/backup/backup.sh full`, install `floorwars-backup.cron` into `/etc/cron.d`, and `pgbackrest info`. The Week 5 deploy refuses to start without both secrets.
 - **Schedule and targets:** weekly full and daily differential from host cron; retention 3 fulls and 7 differentials; WAL archiving every 60 s at most (RPO about a minute, target 5 minutes); alert when the last success is older than 26 hours (it fires until the first backup succeeds).
 - **Restore drill:** `time sudo /srv/floorwars/repo/infra/backup/restore-drill.sh` restores into a throw-away container (1 GiB cap, no port) and never touches the live database; it prints files restored, WAL replayed and total seconds. RTO target under 3600 s. Paste the output, date and commit into the ops log below. Point in time: `restore-drill.sh --type=time "--target=<UTC time>"`.
-- **Real restore:** stop `api` and `postgres`, move the data directory aside, run `pgbackrest --stanza=floorwars restore` in a one-off container of the same image with the same mounts, start the stack. Rehearse with the drill first.
+- **Real restore:** stop `api` and `postgres`, move the data directory aside, run `pgbackrest --stanza=floorwars restore` in a one-off container of the same image with the same mounts, start the stack. Rehearse with the drill first. **GDPR:** a restore brings back accounts deleted after the backup (W5-10, G1); before reopening, find the `account deleted` lines since the backup (logger `app.me.gdpr` in Loki, kept 7 days; `user` is `sha256(user id)[:32]`), match them against the restored `user.id` values and delete those users again with `app.me.gdpr.delete_user` in a one-off api container. Week 6 keeps these ids longer than the backup retention.
 - **Rollback rehearsal:** note `/srv/floorwars/current` and `last_good`; `time ssh deploy@<VM_IP> <sha of main>`; check `/healthz` and `tools/e2e/e2e_check.py`; `time ssh deploy@<VM_IP> rollback` (re-pins the previous API tag, runs no migrations); check; roll forward; record the three durations. A rollback does not roll back the Caddy and Postgres images (they follow `:main`; pin with `CADDY_TAG` and `POSTGRES_TAG` in `infra/.env`) or migrations.
 - **Downgrade note (0006_landing_scan):** downgrading it drops `landing_scan` but leaves the scan effects (points in `team_building_score`, `building_claim` owners, `game_event` rows). Restore from backup if a downgrade is ever needed.
 
 ### Ops log
 
-Restore drill and rollback rehearsal results go here (date, commit, durations). Empty until Ionut runs them.
+| Date (UTC) | Commit | What | Result |
+|---|---|---|---|
+| 2026-12-06 13:59 | `42fdce6` | Week 5 deploy from `b228a11` (migrations 0008, 0009, 0010; `deploy.sh` re-installed from the release first) | Done; healthz 200, `alembic_version` `0010_checkin_pick` |
+| 2026-12-06 14:12 | `7a4c3c2` | Deploy with the `backup` network (#119) | Done |
+| 2026-12-06 14:15 | `7a4c3c2` | `stanza-create`, `check`, first full backup `20261206-141559F` | 61 s; database 61.8 MB, repository 6.8 MB (compressed, AES-256) |
+| 2026-12-06 15:39 | `5246982` | Rollback rehearsal: deploy | 29.1 s, healthz 200 |
+| 2026-12-06 15:40 | `7a4c3c2` | Rollback rehearsal: `deploy.sh rollback` (no migrations) | 22.5 s, healthz 200 |
+| 2026-12-06 15:41 | `5246982` | Rollback rehearsal: roll forward | 23.3 s, healthz 200; `current` 5246982, `last_good` 7a4c3c2 |
+| 2026-12-06 15:42 | `5246982` | Restore drill (`restore-drill.sh`, newest full plus WAL) | **59 s** (target under 3600 s): files 50 s, WAL replay done at 57 s; `user` 3, `climb_segment` 4, `team_building_score` 2, `game_event` 2; one harmless warning (`unknown group 'root' in backup manifest`) |
+
+The runbook's `ssh deploy@<VM_IP>` form was replaced by `sudo /srv/floorwars/deploy.sh` on the VM (same script; the deploy key is not on Ionut's current PC).
 
 ## 17. Week 5: monitoring and the jobs worker (Ionut, on the VM)
 
-Facts from `w5-ops-monitor` (branch `feat/w5-monitoring`) and `w5-jobs` (branch `feat/w5-jobs`); not run on the VM. The step list for monitoring is `infra/monitoring/README.md` on its branch.
+Running on the VM since 2026-12-06. The step list for monitoring is `infra/monitoring/README.md`.
 
-- **Monitoring steps:** put `discord_webhook_url`, `grafana_admin_password`, `grafana_basic_hash` and `exporter_db_password` in `infra/secrets/monitoring.enc.env`; create the `floorwars_monitor` database role with `pg_monitor`; add a DNS A record `grafana.<domain>` and set `GRAFANA_DOMAIN` and `TEAM_IPS` (space-separated CIDRs) in `infra/.env`; send a test alert with `amtool`; sign up the external uptime monitor on `/healthz` (Q17). Secret file owners: alertmanager and postgres-exporter 65534, grafana 472, `grafana_basic_hash` root.
+- **Monitoring steps:** put `discord_webhook_url`, `grafana_admin_password`, `grafana_basic_hash` and `exporter_db_password` in `infra/secrets/monitoring.enc.env`; create the `floorwars_monitor` database role with `pg_monitor` **and `GRANT CONNECT ON DATABASE floorwars`** (`roles.sql` revokes CONNECT from PUBLIC; without the grant postgres-exporter fails its health check and the deploy rolls back); add a DNS A record `grafana.<domain>` and set `GRAFANA_DOMAIN` and `TEAM_IPS` (space-separated CIDRs) in `infra/.env`; send a test alert with `amtool`; sign up the external uptime monitor on `/healthz` (Q17): an UptimeRobot **keyword** monitor (keyword `ok`), because the free plan's HTTP monitor sends HEAD and `/healthz` answers HEAD with 405. Secret file owners: alertmanager and postgres-exporter 65534, grafana 472, `grafana_basic_hash` root.
 - **Expect noise:** the "backup older than 26 h" alert also fires while the metric is missing, so Discord will complain until the first backup succeeds (section 16).
 - **Image pins:** the monitoring tags are pinned on the install day to the newest tag at least 14 days old (node-exporter 1.13.1 from 2026-12-03, cAdvisor 0.61.1 and postgres-exporter 0.21.1 from 2026-12-02).
 - **Worker:** the `worker` service (Celery with beat, concurrency 1) starts after the migrations and uses the existing `migration_database_url` secret; no new secret. Season close runs at `ends_at`, partitions daily at 03:00 UTC, retention daily at 03:30 UTC. Until it has run, `purge_rejected` can still be run by hand (see the 2026-11-08 README decision).
 - **Migration `0009_w5_jobs`:** expand-only, but adding `game_event.txid` rewrites that table once. Its downgrade drops `season_result`, `season.closed_at` and `game_event.txid`.
-- **Load test:** k6 is local only, never the VM; `tools/k6` is not run yet, so there are no numbers.
+- **Load test:** k6 is local only, never the VM; numbers in `docs/evaluation.md`.

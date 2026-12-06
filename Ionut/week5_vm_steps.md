@@ -1,6 +1,6 @@
 # Week 5: what Ionut does on the VM (and around it) from now on
 
-State on 2026-11-29: the VM works (it was stopped by hand, which explains the timeouts of 2026-11-17/20). Week 4 is deployed. All Week 5 code is merged on `main` (`fb78b2a`, PRs #97 to #104, CI green). Nothing of Week 5 is on the VM yet.
+**Done on 2026-12-06:** Week 5 is deployed (`5246982`), and the exit checks D.1 to D.4 passed (runbook section 16, ops log). D.5 and the `DELETE /me` test move to Week 6. The steps below were corrected with what the real run needed; keep them for the next fresh setup.
 
 Details for every step: `docs/runbook.md` sections 10 and 15 to 17, `infra/backup/README.md`, `infra/monitoring/README.md`.
 
@@ -48,17 +48,36 @@ Details for every step: `docs/runbook.md` sections 10 and 15 to 17, `infra/backu
    BACKUP_AZURE_ACCOUNT=<storage account name>
    ```
 4. **The monitoring database role.** It must exist before the deploy: otherwise postgres-exporter fails its health check and `deploy.sh` rolls the whole deploy back. As `postgres`, pass the password through `\set` as `roles.sql` does, never on the command line:
-   ```sql
-   CREATE ROLE floorwars_monitor LOGIN PASSWORD :'pw';
-   GRANT pg_monitor TO floorwars_monitor;
+   ```sh
+   read -rsp 'exporter password: ' PW; echo; echo "length: ${#PW}"   # must print 64
+   { printf '\\set pw %s\n' "$PW"
+     echo "CREATE ROLE floorwars_monitor LOGIN PASSWORD :'pw'; GRANT pg_monitor TO floorwars_monitor;"
+   } | sudo docker exec -i floorwars-postgres-1 psql -U postgres -d floorwars -v ON_ERROR_STOP=1
+   sudo docker exec floorwars-postgres-1 psql -U postgres -d floorwars -c 'GRANT CONNECT ON DATABASE floorwars TO floorwars_monitor'
+   sudo docker exec -e PGPASSWORD="$PW" floorwars-postgres-1 psql -h 127.0.0.1 -U floorwars_monitor -d floorwars -tAc 'select 1'   # prints 1
+   unset PW
    ```
-5. **A database backup** as before (section 11), since pgBackRest isn't running yet. Check that the dump is not empty.
+   `GRANT CONNECT` is needed because `roles.sql` revokes CONNECT from PUBLIC (found on 2026-12-06). If the length prints 0 the paste did not arrive (right-click to paste in the Windows SSH window), and the role is created without a password.
+5. **A database dump**, since pgBackRest isn't running yet:
+   ```sh
+   sudo install -d -m 0700 /srv/floorwars/manual-backup
+   sudo sh -c 'docker exec floorwars-postgres-1 pg_dump -U postgres -d floorwars -Fc > /srv/floorwars/manual-backup/pre-w5-$(date -u +%F).dump'
+   sudo ls -lh /srv/floorwars/manual-backup/   # must not be 0 bytes
+   ```
 
 ## C. The deploy
 
+`deploy.sh` itself changed in Week 5 (owners of the new secret files), and the VM runs the installed copy, so re-install it from the release first. Without that, Postgres, Caddy and Grafana cannot read their new secrets and the deploy rolls back.
+
 ```sh
-ssh -i ~/.ssh/floorwars_deploy deploy@<VM_IP> <sha of main>
+SHA=<sha of main>
+cd /srv/floorwars/repo && sudo git fetch -q origin main
+sudo git diff "$(cat /srv/floorwars/current)" "$SHA" -- infra/deploy.sh
+sudo git show "$SHA":infra/deploy.sh | sudo install -m 0750 -o root -g root /dev/stdin /srv/floorwars/deploy.sh
+sudo /srv/floorwars/deploy.sh "$SHA"      # or from the PC: ssh -i ~/.ssh/floorwars_deploy deploy@<VM_IP> "$SHA"
 ```
+
+Wait for the `server` CI run of that commit to be green first: the deploy pulls the API image tagged with the SHA.
 
 `deploy.sh` does the rest:
 - pulls the new images (the API, our own Caddy and our own Postgres);
@@ -89,7 +108,8 @@ Right after it answers:
 4. **Test alert:**
    `docker compose exec alertmanager amtool alert add test severity=page --annotation=summary="test alert" --alertmanager.url=http://localhost:9093`
    It should appear in Discord.
-5. **External uptime monitor (Q17):** a free HTTP monitor (UptimeRobot or Better Stack) on `https://api.floorwars.me/healthz` every 5 minutes, alerting to the same Discord channel. It would have caught the stopped VM on day one.
+5. **External uptime monitor (Q17):** an UptimeRobot **Keyword** monitor on `https://api.floorwars.me/healthz`, keyword `ok`, alert when it does not exist, every 5 minutes, alerting to the same Discord channel. Not the HTTP type: the free plan sends HEAD, and `/healthz` answers HEAD with 405. It would have caught the stopped VM on day one.
+6. **Certificates for `admin.` and `grafana.`:** if those DNS records were added after the deploy, Caddy backs off; `sudo docker restart floorwars-caddy-1` makes it fetch both certificates at once.
 
 ## D. Week 5 exit (record each with the date)
 
