@@ -4,6 +4,8 @@
 set -euo pipefail
 
 ${CONF_CMD:-fw-pgbackrest-conf.sh}
+# The host creates /drill as root 0700; postgres must enter it and write pg.log there.
+chown postgres:postgres /drill
 install -d -o postgres -g postgres -m 0700 /drill/data
 # shellcheck disable=SC2086  # RESTORE_ARGS is a list of options on purpose
 su postgres -c "pgbackrest --stanza=floorwars --pg1-path=/drill/data $RESTORE_ARGS restore"
