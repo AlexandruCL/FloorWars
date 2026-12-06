@@ -332,8 +332,10 @@ def test_classifier_config_versions(admin: Admin, caplog: pytest.LogCaptureFixtu
     assert q(admin, row.format("thresholds->>'min_ascent_m' IS NULL")) is True  # empty: left out
     with_ascent = {**new, "version": "rules-3", "min_ascent_m": 3, "max_ascent_m": 60}
     assert post(admin, "classifier-config/create", with_ascent).status_code == 302
-    assert q(admin, row.replace("rules-2", "rules-3").format("thresholds->>'min_ascent_m'")) == "3.0"
-    refused(post(admin, "classifier-config/create", {**new, "version": "r4", "min_ascent_m": 1}), "")
+    rules_3 = row.replace("rules-2", "rules-3")
+    assert q(admin, rules_3.format("thresholds->>'min_ascent_m'")) == "3.0"
+    too_low = {**new, "version": "r4", "min_ascent_m": 1}
+    refused(post(admin, "classifier-config/create", too_low), "")
     new_id = q(admin, row.format("id"))
     with caplog.at_level(logging.INFO, logger="floorwars.admin.audit"):
         assert (
