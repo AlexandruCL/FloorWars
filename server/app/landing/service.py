@@ -58,6 +58,11 @@ SCANS_PER_BUILDING = 1
 BUILDING_PERIOD_S = 600
 SCANS_PER_HOUR = 6
 HOUR_S = 3600
+# W5-10 review (2026-12-06): stickers are static and a pick check-in needs no presence, so one
+# shared sticker photo farmed 6 scans an hour all day. At most 12 credited scans per user per day
+# (240 points); only scans that pass every check use a token.
+SCANS_PER_DAY = 12
+DAY_S = 86400
 
 _P = "urn:floorwars:problem:"
 STICKER_INVALID = _P + "sticker-invalid"
@@ -145,6 +150,7 @@ def scan(
     # Taken last, so a refused scan does not start the building's 10-minute cooldown.
     bucket = ("landing:building", f"{user_id}:{building_id}", SCANS_PER_BUILDING, BUILDING_PERIOD_S)
     _take(limiter, *bucket)
+    _take(limiter, "landing:day", str(user_id), SCANS_PER_DAY, DAY_S)
     points = LANDING_SCAN_POINTS
     try:
         scan_id = repository.insert_scan(db, user_id, building_id, ctx, points, at)

@@ -12,6 +12,7 @@ they own at the close. Rank is the competition rank by points (ties share a rank
 a tie, more buildings first, then the team code.
 """
 
+import logging
 from collections import Counter
 from datetime import datetime
 
@@ -20,6 +21,8 @@ from sqlalchemy.orm import Session
 
 from app.db.models import Building, BuildingClaim, Season, SeasonResult, Team
 from app.leaderboards import POINTS_SOURCE
+
+logger = logging.getLogger("floorwars.seasons")
 
 _TEAM_POINTS = text(
     "SELECT team_id, sum(points)::bigint AS points FROM "  # noqa: S608
@@ -99,4 +102,11 @@ def close_due_seasons(db: Session, now: datetime) -> int:
             .order_by(Season.id)
         )
     )
-    return sum(close_season(db, season_id, now) for season_id in due)
+    closed = 0
+    for season_id in due:
+        try:
+            closed += close_season(db, season_id, now)
+        except (LookupError, ValueError):  # W5-10: moved or removed since the query; next run
+            db.rollback()
+            logger.warning("season not closed", extra={"season_id": season_id})
+    return closed

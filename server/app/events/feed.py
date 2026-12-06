@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC
 from typing import cast
 
-from sqlalchemy import Connection, func, select, text
+from sqlalchemy import Connection, select, text
 from sqlalchemy.orm import Session
 
 from app.db.models import GameEvent, Team, TeamMembership
@@ -77,19 +77,17 @@ def joined_seasons(db: Session, user_id: uuid.UUID) -> set[int]:
 def events_after(db: Session, user_id: uuid.UUID, since: int, limit: int) -> EventPage:
     """The user's visible events with ``id > since``, ascending, at most ``limit``.
 
-    Ids are assigned at insert, so a lower id can commit after a higher one. Only rows written by
-    a transaction older than every transaction still running (``txid`` below the snapshot's
-    ``xmin``) are returned, so a poll does not move ``since`` past a row still in flight; those
-    rows come in a later poll (the socket delivers them live). Writers take ``lock_feed`` before
-    inserting, which closes the case the filter alone misses (an older transaction inserting
-    after a younger one).
+    Every writer takes ``lock_feed`` right before its insert and holds it until its commit is
+    visible, so ids are handed out in commit order: a snapshot that sees id N+1 also sees N, and a
+    poll never moves ``since`` past a row still in flight. No snapshot filter: the former
+    ``txid < xmin`` filter skipped an event for good when an unrelated transaction with an xid
+    between two writers' xids was open (W5-10 review). ``game_event.txid`` stays (expand-only).
     """
     joined = select(TeamMembership.season_id).where(TeamMembership.user_id == user_id)
-    settled = GameEvent.txid < func.pg_snapshot_xmin(func.pg_current_snapshot())
     rows = list(
         db.execute(
             select(GameEvent)
-            .where(GameEvent.id > since, GameEvent.season_id.in_(joined), settled)
+            .where(GameEvent.id > since, GameEvent.season_id.in_(joined))
             .order_by(GameEvent.id)
             .limit(limit + 1)
         ).scalars()

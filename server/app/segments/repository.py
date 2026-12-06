@@ -472,7 +472,7 @@ def purge_rejected(db: Session, now: datetime) -> tuple[int, int]:
         .where(
             (
                 FraudFlag.resolved_at.is_not(None)
-                & (FraudFlag.created_at < now - RESOLVED_FLAG_RETENTION)
+                & (FraudFlag.resolved_at < now - RESOLVED_FLAG_RETENTION)  # W5-10: since resolved
             )
             | (FraudFlag.created_at < now - UNRESOLVED_FLAG_RETENTION)
         )

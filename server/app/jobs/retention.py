@@ -43,6 +43,8 @@ def drop_old_partitions(conn: Connection, now: datetime) -> list[str]:
         year, month = int(match[1]), int(match[2])
         if _month_start(year, month) <= cutoff:  # month index ``month`` is the next month's start
             # The name matched the pattern above; DDL takes no bound parameters.
+            # W5-10: the DROP locks the parent; never queue uploads behind a long reader.
+            conn.execute(text("SET LOCAL lock_timeout = '5s'"))
             conn.execute(text(f"DROP TABLE public.{name}"))
             dropped.append(name)
     return dropped

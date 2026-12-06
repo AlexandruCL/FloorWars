@@ -121,20 +121,25 @@ def test_purge_rejected_keeps_verified_receipts_and_recent_rows(
 def test_purge_rejected_flag_ages(make_app: Callable[..., TestClient]) -> None:
     world = _world(make_app, _Limiter(rejections=100))
     user = world.climber()
-    user.ok(*(climb(minutes_ago=i + 1, vert_speed_mps=5.0) for i in range(3)))
+    user.ok(*(climb(minutes_ago=i + 1, vert_speed_mps=5.0) for i in range(4)))
     now = datetime.now(UTC)
-    ages: list[Any] = [(60, True), (60, False), (400, False)]  # (days, resolved)
+    # (days since created, days since resolved): resolution age counts (W5-10), not creation age
+    ages: list[Any] = [(60, 40), (60, 0), (60, None), (400, None)]
     with world.client.app.state.sessionmaker() as db:  # type: ignore[attr-defined]
         ids = [r[0] for r in db.execute(text("SELECT id FROM fraud_flag ORDER BY id"))]
         for flag_id, (days, resolved) in zip(ids, ages, strict=True):
             db.execute(
                 text("UPDATE fraud_flag SET created_at = :t, resolved_at = :r WHERE id = :i"),
-                {"t": now - timedelta(days=days), "r": now if resolved else None, "i": flag_id},
+                {
+                    "t": now - timedelta(days=days),
+                    "r": None if resolved is None else now - timedelta(days=resolved),
+                    "i": flag_id,
+                },
             )
         db.commit()
-        assert repository.purge_rejected(db, now)[1] == 2  # resolved and old, unresolved and 400 d
+        assert repository.purge_rejected(db, now)[1] == 2  # resolved 40 d ago, unresolved 400 d
         db.commit()
-    assert scalar(world.client, "SELECT count(*) FROM fraud_flag") == 1
+    assert scalar(world.client, "SELECT count(*) FROM fraud_flag") == 2
 
 
 def test_after_a_valkey_error_the_batch_stops_calling_valkey(

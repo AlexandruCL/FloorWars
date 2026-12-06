@@ -60,7 +60,8 @@ def _publish(message: str) -> None:
 def set_paused(db: Session, season_id: int, paused: bool, now: datetime) -> None:
     """Pause or resume a season: one ``season_state`` event, committed, then published.
 
-    No event when the flag already has that value. Raises ``LookupError`` for an unknown season.
+    No event when the flag already has that value or the season is closed (W5-10: a resumed
+    closed season looked running). Raises ``LookupError`` for an unknown season.
     """
     season = db.execute(
         select(Season).where(Season.id == season_id).with_for_update()
@@ -68,7 +69,7 @@ def set_paused(db: Session, season_id: int, paused: bool, now: datetime) -> None
     if season is None:
         db.rollback()
         raise LookupError(f"season {season_id} not found")
-    if season.paused == paused:
+    if season.paused == paused or season.closed_at is not None:
         db.rollback()
         return
     ends_at = season.active_during.upper

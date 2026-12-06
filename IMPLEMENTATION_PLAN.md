@@ -183,7 +183,7 @@ Two more rules make a segment Other: a rise with no steps that lasts under 5 s i
 2. Server plausibility: speed, cadence, steps per metre, pressure-steps match, overlap with a verified segment, rate limits (600 verified steps/10 minutes, counted in the database on both sides of `started_at`).
 3. Valkey token bucket per user (60 uploads/hour), and a second per-user bucket that caps stored rejections at 200/hour (`REJECTED_STORED_PER_HOUR`; past it the answer is unchanged but nothing is stored).
 4. Per-device limits and `fraud_flag` rows reviewed in the admin panel.
-5. Signed expiring QR tokens so photographed codes cannot be reused remotely.
+5. Signed expiring QR tokens so photographed codes cannot be reused after their window. Since remote check-in (pick, 2026-11-29) presence is not proven; landing stickers are capped at 12 credited scans per user per day (W5-10, 2026-12-06).
 6. Stretch: Play Integrity attestation against emulators and modified clients.
 
 ---
@@ -315,8 +315,9 @@ PDF-defined: `POST /v1/segments`, `GET /v1/buildings/{id}/standings` (was `/floo
 | `GET /v1/me/season-stats` | Personal stats, landmarks progress, share-card data | |
 | `GET /v1/me/segments` | Personal history | |
 | `GET /v1/me/events` | Game events after a given id, of every season the user has joined | Notification fallback and WebSocket replay (7.2.1); ordered by id, paged |
-| `POST /v1/landing-scans` | Barometer-less fallback scan on a stair landing | Strict rate limit |
+| `POST /v1/landing-scans` | Barometer-less fallback scan on a stair landing | 6 attempts/hour, 1 per building per 10 min, 12 credited per day |
 | `GET /v1/config` | Classifier thresholds (versioned) | Revert in seconds without a deploy |
+| `GET /v1/seasons/{id}/results` | Final results of a closed season (snapshot) | 404 while the season runs (W5-3) |
 | `GET /v1/me/export`, `DELETE /v1/me` | GDPR export and delete | Delete cascades; it must also delete the leaderboard markers `fw:lb:s{season}:built`, or the user stays on the boards for up to 1 h `DELETE /me` leaves closed seasons' scores and owners unchanged (the results snapshot is final), deletes the user's `otp_challenge` rows by e-mail in the same transaction, answers 503 on a lock timeout, and removes the user from the users board at once while team and building boards are marked stale and rebuilt from the database on the next read. `MyDataExport` includes `sessions` (refresh-token metadata, never the hash), `receipts` and `user.is_admin`. |
 | `WS /v1/ws` | Live events | Authenticated on connect |
 
@@ -507,7 +508,7 @@ Input validation at the API boundary (Pydantic v2 strict). Parameterised SQL onl
 
 - Data minimisation: raw sensor streams never leave the phone. Only per-segment features (ascent, duration, steps, vertical speed, classifier score) are uploaded. The app does not use location (decided 2026-11-26, with remote check-in); the server's geofence check-in endpoint stays, unused by the app.
 - Encryption: TLS 1.3 in transit; LUKS-encrypted database volume; encrypted pgBackRest repository; tokens in the Android Keystore.
-- Input validation: Pydantic strict models with bounded numeric ranges. Server-side plausibility rules mirror the client rules. Signed, expiring QR tokens prevent photographed codes from being reused remotely.
+- Input validation: Pydantic strict models with bounded numeric ranges. Server-side plausibility rules mirror the client rules. Signed, expiring QR tokens limit how long a photographed code works; pick check-ins need no presence, so landing scans have a daily cap (12 per user).
 - Rate limiting: Caddy per-IP limits; a Valkey token bucket per user (at most 60 segment uploads per hour, and 200 stored rejections per hour); at most 600 verified steps per 10 minutes, counted in the database on both sides of `started_at`.
 - Health-adjacent data: activity data is personal data under GDPR. The privacy notice states purpose. Raw segments are kept for 12 months. Users can export or delete everything. Users under 18 are not accepted.
 - Safety by design: points never reward speed, only verified stair steps with a matching pressure change, with diminishing returns per hour, so the game never encourages running on stairs.
@@ -664,7 +665,7 @@ Goal: the loop is visible and social.
 - WebSocket hub in the API: auth on connect, Valkey pub/sub fan-out so two replicas share events.
 - Notifications (7.2.1): `game_event` table written in the claim transaction, replay of missed events on WebSocket connect (`since`), `GET /v1/me/events` (the per-user notification rate limit is dropped, see 7.2.1). Pair with Cristea on the socket in the Kotlin service, the local notification and the tap that deep-links to the building screen.
 - Landmarks progress (Eiffel Tower style conversion) in `GET /v1/me/season-stats`.
-- `POST /v1/landing-scans` with strict rate limits (1 per user per building per 10 minutes, 6 per user per hour). Needs a valid check-in; worth 20 points (`LANDING_SCAN_POINTS`), counted in ownership and leaderboards (decided 2026-11-19).
+- `POST /v1/landing-scans` with strict rate limits (1 per user per building per 10 minutes, 6 per user per hour; 12 credited per user per day since W5-10, 2026-12-06). Needs a valid check-in; worth 20 points (`LANDING_SCAN_POINTS`), counted in ownership and leaderboards (decided 2026-11-19).
 - Anti-cheat v2 is flag-only (`device_burst`, `device_shared`, `identical_segment`, `impossible_sequence`): no new rejection reason (decided 2026-11-19).
 - Anti-cheat v2: per-device limits, repeated identical segment detection, impossible-sequence checks (climbs in two buildings too close in time), fraud flag reasons.
 
