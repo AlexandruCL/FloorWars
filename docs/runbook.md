@@ -438,6 +438,8 @@ Done on the VM on 2026-12-06 (ops log below). The full step lists are in `infra/
 | 2026-12-06 16:43 | `e479374` | Same deploy, image present (no new migration) | Done in 37 s; healthz GET 200 and **HEAD 200** (was 405); `current` e479374, `last_good` 5246982 |
 | 2026-12-06 16:43 | `e479374` | Restore drill, now with only the two `pgbackrest_*` secrets mounted | **58 s**: files 51 s, WAL replay done at 57 s; same row counts and checksums as at 15:42 |
 
+| 2026-12-06 | `e479374` | Week 6 preflight: `curl.exe -sI https://api.floorwars.me/healthz`; `cat /srv/floorwars/current` | healthz 200; `current` `e47937432a71a31c58ff267aacf303c0671c8bdd` |
+
 The runbook's `ssh deploy@<VM_IP>` form was replaced by `sudo /srv/floorwars/deploy.sh` on the VM (same script; the deploy key is not on Ionut's current PC).
 
 ## 17. Week 5: monitoring and the jobs worker (Ionut, on the VM)
@@ -450,3 +452,18 @@ Running on the VM since 2026-12-06. The step list for monitoring is `infra/monit
 - **Worker:** the `worker` service (Celery with beat, concurrency 1) starts after the migrations and uses the existing `migration_database_url` secret; no new secret. Season close runs at `ends_at`, partitions daily at 03:00 UTC, retention daily at 03:30 UTC. Until it has run, `purge_rejected` can still be run by hand (see the 2026-11-08 README decision).
 - **Migration `0009_w5_jobs`:** expand-only, but adding `game_event.txid` rewrites that table once. Its downgrade drops `season_result`, `season.closed_at` and `game_event.txid`.
 - **Load test:** k6 is local only, never the VM; numbers in `docs/evaluation.md`.
+
+## 18. Week 6: release APK
+
+`.github/workflows/release.yml` builds the signed release APK. A pushed `v*` tag builds, checks the signature and publishes the APK on GitHub Releases. **Run workflow** (`workflow_dispatch`) is a dry run: the same build and check, nothing published.
+
+- **Where the key lives:** the release keystore (`floorwars`, RSA 4096, 10000 days) is Cristea's. Its four secrets are in the GitHub Environment `release`, not at repo level: `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Only `v*` tags and `main` may use that environment. Cristea keeps one offline copy of the keystore and its password. **If the key is lost, no update can install over `v1.0`.** The setup commands are in PR #130.
+- **Without the secrets:** `app/android/app/build.gradle` signs `release` with the debug key, so a local `assembleRelease` still works. The workflow refuses to run if any of the four secrets is missing.
+- **Dry run:** `gh workflow run release.yml --ref main`, then `gh run watch`.
+- **Release:** Ionut picks the commit on `main`. Cristea pushes the tag (a tag ruleset lets only the repo admin create, move or delete `v*` tags): `git tag v1.0 <sha>` then `git push origin v1.0`.
+- **Install:** the release key differs from the debug key, so uninstall a debug build from the phone first.
+- **If the build fails:**
+  - `secret ... is not set`: the environment or a secret is missing (`gh secret list --env release --repo AlexandruCL/FloorWars`, names only).
+  - `the APK is not signed with the release key`: the Gradle signing config did not pick up `ANDROID_KEYSTORE_PATH`. Do not publish by hand.
+  - A failed run publishes nothing. To retry the same tag, fix the cause on `main` and run the dry run first. Then Cristea deletes the tag (`git push origin :refs/tags/v1.0`) and pushes it again on the fixed commit.
+  - `ninja: manifest 'build.ninja' still dirty after 100 tries` in a native module: this was seen on Ionut's Windows PC (2026-12-06) in `react-native-nitro-image` and `react-native-vision-camera`, not yet on CI.
