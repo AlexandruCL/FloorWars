@@ -665,7 +665,7 @@ Goal: the loop is visible and social.
 - WebSocket hub in the API: auth on connect, Valkey pub/sub fan-out so two replicas share events.
 - Notifications (7.2.1): `game_event` table written in the claim transaction, replay of missed events on WebSocket connect (`since`), `GET /v1/me/events` (the per-user notification rate limit is dropped, see 7.2.1). Pair with Cristea on the socket in the Kotlin service, the local notification and the tap that deep-links to the building screen.
 - Landmarks progress (Eiffel Tower style conversion) in `GET /v1/me/season-stats`.
-- `POST /v1/landing-scans` with strict rate limits (1 per user per building per 10 minutes, 6 per user per hour). Needs a valid check-in; worth 20 points (`LANDING_SCAN_POINTS`), counted in ownership and leaderboards (decided 2026-11-19).
+- `POST /v1/landing-scans` with strict rate limits (1 per user per building per 10 minutes, 6 per user per hour; 12 credited per user per day since W5-10, 2026-12-06). Needs a valid check-in; worth 20 points (`LANDING_SCAN_POINTS`), counted in ownership and leaderboards (decided 2026-11-19).
 - Anti-cheat v2 is flag-only (`device_burst`, `device_shared`, `identical_segment`, `impossible_sequence`): no new rejection reason (decided 2026-11-19).
 - Anti-cheat v2: per-device limits, repeated identical segment detection, impossible-sequence checks (climbs in two buildings too close in time), fraud flag reasons.
 

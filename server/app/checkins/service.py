@@ -69,6 +69,7 @@ def enforce_checkin_limit(limiter: RateLimiter | None, user_id: uuid.UUID) -> No
         logger.info("rate limited", extra={"limit": "checkin:user"})
         raise too_many_requests("Too many check-ins.", decision.retry_after_s)
 
+
 _P = "urn:floorwars:problem:"
 QR_MALFORMED = _P + "qr-malformed"
 QR_INVALID = _P + "qr-invalid"
