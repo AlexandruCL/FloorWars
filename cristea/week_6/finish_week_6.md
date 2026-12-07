@@ -58,7 +58,7 @@ The coordinating session pushes each branch and opens its PR after the previous 
 ## 7. Afterwards (the coordinating session)
 
 - [ ] README "App, week 6" row, this week's decisions in "Decisions taken", and `IMPLEMENTATION_PLAN.md` for what changed.
-- [ ] Delete the ten `w4-*` and `w5-*` files in `.claude/agents/` (decided 2026-12-07).
+- [x] Delete the ten `w4-*` and `w5-*` files in `.claude/agents/` (decided 2026-12-07). Done 2026-12-07; `w6-*` remain.
 - [ ] Remove the `D:/FloorWars-w6/` worktrees after the merges.
 
 ## Still waiting on Ionut
