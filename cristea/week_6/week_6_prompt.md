@@ -62,6 +62,7 @@ Deadlines (Cristea's decision, 2026-12-07): every PR merged by **Wednesday 2026-
 | `app/src/screens/HistoryScreen.tsx`, `app/src/history/*` | Whole files | W6-1, W6-3 |
 | `app/src/screens/BuildingScreen.tsx`, `app/src/standings/*`, `app/src/realtime/*`, `app/src/native/NativeFloorSensors.ts`, `FloorSensorsModule.kt`, `app/src/navigation/*` | Whole files | W6-2 |
 | `app/src/screens/YouScreen.tsx`, `app/src/screens/AuthScreens.tsx`, `app/src/native/FloorSensorsDebug.tsx`, `.github/dependabot.yml`, `.gitignore` | Whole files | W6-3 |
+| `DESIGN.md` | Sections 5 to 13 (UI work loads `impeccable:impeccable` and `taste-skill:taste-skill` first; copy rules in section 12, English only; decided 2026-11-26) | W6-1, W6-2, W6-3 |
 | `docs/evaluation.md`, `docs/devices.md`, `docs/trace_format.md` | Whole files | W6-1, W6-4 |
 | `docs/runbook.md` | Sections 7 (first deploy), 16 (ops log), 18 (release APK) | W6-5 |
 | `cristea/week_5/finish_week_5.md` | Whole file | W6-4, W6-5 |
