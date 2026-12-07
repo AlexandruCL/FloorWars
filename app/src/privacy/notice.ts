@@ -10,7 +10,7 @@ export const PRIVACY_NOTICE: { heading: string; body: string }[] = [
   },
   {
     heading: 'What we upload',
-    body: 'Your university e-mail address and your team. For each climb: when it happened, the building, the steps, the height gained, how long it took and a score for how much it looked like stairs. Raw sensor readings never leave your phone.',
+    body: 'Your university e-mail address and your team. For each climb: when it happened, the building, the steps, the height gained, how long it took and a score for how much it looked like stairs. If you answer "Was this a stair climb?" on History, we store your answer until you delete your account. Raw sensor readings never leave your phone.',
   },
   {
     heading: 'What stays on your phone',
