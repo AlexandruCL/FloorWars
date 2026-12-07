@@ -25,7 +25,7 @@ The coordinating session pushes each branch and opens its PR after the previous 
    curl.exe -s https://api.floorwars.me/openapi.json | findstr /C:"/v1/me/segments/{segment_id}/label"
    ```
    200, and the label route is listed. Do not check `info.version`: the server serves its own `0.1.0`, not the contract version (decided 2026-12-07).
-- [ ] Add a row to the ops log in `docs/runbook.md` section 16: date (UTC), SHA, "Week 6 deploy (0011_segment_label)", result.
+- [x] Deployed by Cristea on 2026-12-07 (`f060ba2`); checked 2026-12-07 15:12 UTC: healthz 200, the label route listed, 401 without a token. Row added to the ops log in `docs/runbook.md` section 16: date (UTC), SHA, "Week 6 deploy (0011_segment_label)", result.
 
 ## 3. Release APK
 
