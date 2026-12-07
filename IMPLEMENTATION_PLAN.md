@@ -728,6 +728,8 @@ Goal: real data from real users; numbers for the report; frozen release.
 
 Exit: signed APK on GitHub Releases; evaluation report with precision and recall; live dashboard; demo rehearsed.
 
+Decided 2026-12-07 (Cristea, `cristea/week_6/week_6_prompt.md`): the demo is Thursday 2026-12-10 and no pilot with outside testers runs before it. The ground-truth prompt is a Yes/No line on History rows, stored through `PUT /v1/me/segments/{segment_id}/label` (contract 0.12.0-draft, table `segment_label`, in the export, deleted with the user), built and deployed by Cristea. The wall-screen view is an in-app landscape screen reached from Building, reading `GET /v1/buildings/{id}/standings` and the existing socket, so it does not wait for a data feed. The evaluation write-up uses the existing traces; no third tuning pass. The crash-free check is `adb logcat` on both phones through the demo run. Not built: the battery-run service toggle.
+
 ### Summary table
 
 | Week | Cristea | Ionut | Integration gate |
