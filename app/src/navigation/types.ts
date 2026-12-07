@@ -19,6 +19,7 @@ export type MainStackParamList = {
   Checkin: undefined;
   SensorLogger: undefined;
   Building: { buildingId: number };
+  Wall: { buildingId: number };
   SeasonResults: { seasonId: number };
   History: undefined;
   LandingScan: undefined;

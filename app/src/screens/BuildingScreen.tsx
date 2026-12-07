@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import Animated, { Easing, LinearTransition } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api/client';
 import { useMe } from '../data/myTeam';
@@ -10,9 +10,9 @@ import { useActiveCheckin } from '../checkin/active';
 import { PickCheckin } from '../checkin/PickCheckin';
 import type { MainStackParamList } from '../navigation/types';
 import { useGameEvents } from '../realtime/useGameEvents';
-import { BuildingDrawing, type Replay } from '../standings/BuildingDrawing';
-import { standingsOrder } from '../standings/facade';
+import { BuildingDrawing } from '../standings/BuildingDrawing';
 import { fightLine } from '../standings/fight';
+import { REORDER, useFlipReplay } from '../standings/useFlipReplay';
 import { FlipCard, StandingsCard } from '../share/cards';
 import { ShareButton, useShareCard } from '../share/useShareCard';
 import { PausedNotice } from '../season/paused';
@@ -20,11 +20,6 @@ import { Body, Button, colors, Screen, TeamTag, type } from '../ui/parts';
 import { hoursLeftMs, switchLine } from './homeStatus';
 
 type Props = NativeStackScreenProps<MainStackParamList, 'Building'>;
-
-// Rows move to their new order after a flip instead of jumping (DESIGN.md section 11).
-const REORDER = LinearTransition.duration(200).easing(
-  Easing.bezier(0.77, 0, 0.175, 1),
-);
 
 // "Tuesday 14:02" within the last week, "12 November" before that.
 function sinceText(iso: string, now = Date.now()): string {
@@ -57,33 +52,8 @@ export function BuildingScreen({ route, navigation }: Props) {
   const now = Date.now();
   const locked = here?.building_id === id ? null : switchLine(here, now);
 
-  const data = standings.data;
-  const owner = data?.owner?.code ?? null;
-  const teams = data ? standingsOrder(data.teams, owner) : [];
-
-  // A flip here: keep what the building looked like, read the standings again, then replay
-  // the change floor by floor once the new standings arrive (DESIGN.md section 11).
-  const refetch = standings.refresh;
-  const flipFrom = useRef<{ teams: typeof teams; owner: string | null }>(null);
-  const [replay, setReplay] = useState<Replay | null>(null);
-  useGameEvents(e => {
-    if (e.type === 'building_flipped' && e.building_id === id) {
-      flipFrom.current = { teams, owner };
-      refetch();
-    }
-  });
-  useEffect(() => {
-    if (flipFrom.current && data) {
-      const from = flipFrom.current;
-      flipFrom.current = null;
-      setReplay({
-        kind: 'flip',
-        from: from.teams,
-        owner: from.owner,
-        key: Date.now(),
-      });
-    }
-  }, [data]);
+  const { data, teams, owner, replay, onEvent } = useFlipReplay(id, standings);
+  useGameEvents(onEvent);
   const ownerTeam = teams.find(t => t.code === owner);
   const standingsShare = useShareCard(
     data ? (
@@ -209,6 +179,11 @@ export function BuildingScreen({ route, navigation }: Props) {
           </Text>
         )}
         <ShareButton card={standingsShare} title="Share standings" />
+        <Button
+          title="Wall view"
+          variant="text"
+          onPress={() => navigation.navigate('Wall', { buildingId: id })}
+        />
         {standingsShare.notice}
       </Screen>
       {standingsShare.host}
