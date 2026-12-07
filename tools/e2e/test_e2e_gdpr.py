@@ -8,13 +8,16 @@ Run: python -m pytest -q tools/e2e
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import e2e_check
 import pytest
+import yaml
 
 ACCESS = "ACCESS-TOKEN-VALUE"
 EMAIL = "secret-person@example.test"
+CONTRACT = Path(__file__).resolve().parents[2] / "contracts" / "openapi.yaml"
 
 
 class FakeServer:
@@ -68,6 +71,11 @@ def test_export_and_delete_pass_against_a_correct_server(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert out.count("[OK]") == 4
     assert "devices 1" in out
+
+
+def test_the_expected_sections_are_the_contract_ones():
+    schemas = yaml.safe_load(CONTRACT.read_text(encoding="utf-8"))["components"]["schemas"]
+    assert set(schemas["MyDataExport"]["required"]) == e2e_check.EXPORT_SECTIONS
 
 
 def test_export_alone_does_not_delete(monkeypatch):
