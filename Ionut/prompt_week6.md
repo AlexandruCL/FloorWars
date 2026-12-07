@@ -152,7 +152,7 @@ After each item, one line: `W6-n done | verify: <command> → <summary line> | c
   - W6-1 `v1.0` published 2026-12-07 20:25 UTC | verify: release run 47905548608 → success; downloaded APK: `apksigner verify --print-certs` → `CN=FloorWars`, SHA-256 `c945d6e0...a186`; `aapt dump badging` → versionCode 1, versionName 1.0, not debuggable; `aapt dump permissions` → no location permission | commit: c6d4620.
   - W6-1 done 2026-12-07 | verify: Ionut on a Galaxy S20+ (SM-G985F/DS, Android 13) with the published `v1.0` → signed in, Ranks loads, checked in, test climb shown | commit: c6d4620.
   - W6-2 threshold loop done 2026-12-07 | verify: API log → `GET /v1/config HTTP/1.1" 200` at 21:23:36 UTC, after `rules-2` was activated; `rules-1` active again | commit: f060ba2 (server), c6d4620 (app).
-  - W6-4 done 2026-12-07 | verify: `pgbackrest info` → status ok, full 2026-12-06 14:15, diff 2026-12-07 21:36 UTC; `restore-drill.sh` → drill total: 60 s; rollback rehearsal → last deploy 17.7 s, healthz 200, `current` c6d4620, `last_good` f060ba2 | commit: c6d4620.
+  - W6-4 done 2026-12-07 | verify: `pgbackrest info` → status ok, full 2026-12-06 14:15, diff 2026-12-07 21:36 UTC; `restore-drill.sh` → drill total: 60 s; rollback rehearsal (`deploy.log`) → deploy 22 s, rollback 21 s, deploy 18 s, healthz 200, Ranks loads, `current` c6d4620, `last_good` f060ba2 | commit: c6d4620.
 - **Blocked:** one line each, the question and the recommendation.
   - W6-2: the share cards on the `v1.0` APK (Cristea's phone).
 - **Decisions:** Ionut's answers only, one line each, dated, with the reason. You make no entries of your own.

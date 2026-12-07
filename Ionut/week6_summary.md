@@ -33,8 +33,8 @@ Scope, decided by Ionut 2026-12-06: only what makes the app work. The checklist 
 - **Threshold loop (2026-12-07):** `rules-2` activated, the phone's `GET /v1/config` 200 in the log
   afterwards, `rules-1` active again. The log proves the fetch, not that the phone applied it.
 - **W6-4 freeze (2026-12-07 evening):** production on `c6d4620`, the `v1.0` commit (`last_good`
-  `f060ba2`). Fresh differential backup, restore drill 60 s, rollback rehearsal done. No deploy
-  until after the demo without Ionut's go.
+  `f060ba2`). Fresh differential backup, restore drill 60 s, rollback rehearsal
+  22/21/18 s. No deploy until after the demo without Ionut's go.
 
 ## Open
 
