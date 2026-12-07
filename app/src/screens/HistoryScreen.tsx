@@ -15,7 +15,12 @@ import {
   ReadState,
   useRead,
 } from '../data/useRead';
-import { ClimbStatus, climbDetail, statusWord } from '../history/ClimbStatus';
+import {
+  ClimbStatus,
+  climbDetail,
+  StairsAnswer,
+  statusWord,
+} from '../history/ClimbStatus';
 import { reasonText } from '../history/reasons';
 import {
   fetchSegmentPage,
@@ -48,30 +53,36 @@ function Row({ item, building }: { item: SegmentRecord; building: string }) {
       ? `${item.steps_scored.toLocaleString('en-US')} steps scored`
       : null;
   const reason = item.status === 'rejected' ? reasonText(item.reason) : null;
+  // The answer's buttons sit outside the accessible group, so a screen reader can reach them.
   return (
-    <View
-      style={styles.row}
-      accessible
-      accessibilityLabel={[
-        at,
-        building,
-        climbDetail(item),
-        statusWord(item),
-        fewer,
-        reason,
-      ]
-        .filter(Boolean)
-        .join(', ')}
-    >
-      <Text style={styles.time}>{at}</Text>
-      <View style={styles.body}>
-        <Text style={type.label}>{building}</Text>
-        <Text style={styles.sub}>{climbDetail(item)}</Text>
-        <View style={styles.statusLine}>
-          <ClimbStatus item={item} />
-          {fewer && <Text style={styles.sub}>{fewer}</Text>}
+    <View style={styles.row}>
+      <View
+        style={styles.info}
+        accessible
+        accessibilityLabel={[
+          at,
+          building,
+          climbDetail(item),
+          statusWord(item),
+          fewer,
+          reason,
+        ]
+          .filter(Boolean)
+          .join(', ')}
+      >
+        <Text style={styles.time}>{at}</Text>
+        <View style={styles.body}>
+          <Text style={type.label}>{building}</Text>
+          <Text style={styles.sub}>{climbDetail(item)}</Text>
+          <View style={styles.statusLine}>
+            <ClimbStatus item={item} />
+            {fewer && <Text style={styles.sub}>{fewer}</Text>}
+          </View>
+          {reason && <Text style={styles.reason}>{reason}</Text>}
         </View>
-        {reason && <Text style={styles.reason}>{reason}</Text>}
+      </View>
+      <View style={styles.answer}>
+        <StairsAnswer item={item} />
       </View>
     </View>
   );
@@ -181,13 +192,15 @@ const styles = StyleSheet.create({
     backgroundColor: colors.night,
   },
   row: {
-    flexDirection: 'row',
-    gap: 12,
-    paddingVertical: 12,
+    paddingTop: 12,
+    paddingBottom: 4,
     borderBottomWidth: 1,
     borderBottomColor: colors.hairline,
   },
+  info: { flexDirection: 'row', gap: 12 },
   time: { ...type.label, width: 56, fontVariant: ['tabular-nums'] },
+  // Under the body column: the time's 56 plus the 12 gap.
+  answer: { marginLeft: 68 },
   body: { flex: 1, gap: 2 },
   sub: { ...type.meta, color: colors.chalkDim },
   statusLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },

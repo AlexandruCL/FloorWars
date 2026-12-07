@@ -285,6 +285,117 @@ describe('History screen', () => {
   });
 });
 
+describe('Was this a stair climb?', () => {
+  let put: jest.Mock;
+  let items: unknown[];
+  beforeEach(() => {
+    put = jest.fn(async () => undefined);
+    apiMock.mockImplementation(async (m: string, path: string, o: any) =>
+      m === 'put'
+        ? put(path, o)
+        : path === '/buildings'
+        ? [{ id: 7, name: 'Library' }]
+        : page(items),
+    );
+  });
+  const label = (segment_id: string, is_stairs: boolean) => [
+    '/me/segments/{segment_id}/label',
+    { path: { segment_id }, body: { is_stairs } },
+  ];
+
+  test('an unanswered row asks with Yes and No', async () => {
+    items = [seg({ id: 'a' })];
+    await render(<HistoryScreen />);
+    expect(await screen.findByText('Was this a stair climb?')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Yes' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'No' })).toBeEnabled();
+    expect(screen.queryByText(/You said/)).toBeNull();
+  });
+
+  test('Yes saves true and shows the answer; Change brings back the buttons for No', async () => {
+    items = [seg({ id: 'a' })];
+    await render(<HistoryScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Yes' }));
+    expect(put).toHaveBeenLastCalledWith(...label('a', true));
+    expect(await screen.findByText('You said: stairs')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Yes' })).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Change' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'No' }));
+    expect(put).toHaveBeenLastCalledWith(...label('a', false));
+    expect(await screen.findByText('You said: not stairs')).toBeTruthy();
+    expect(put).toHaveBeenCalledTimes(2);
+  });
+
+  test('the buttons are disabled while the answer saves', async () => {
+    items = [seg({ id: 'a' })];
+    let finish: () => void = () => {};
+    put.mockImplementation(
+      () => new Promise<void>(resolve => (finish = resolve)),
+    );
+    await render(<HistoryScreen />);
+    // Not awaited: v14's fireEvent returns the handler's promise, which waits for the PUT.
+    const pressed = fireEvent.press(
+      await screen.findByRole('button', { name: 'No' }),
+    );
+    expect(
+      await screen.findByRole('button', { name: 'No', busy: true }),
+    ).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Yes' })).toBeDisabled();
+    finish();
+    await pressed;
+    expect(await screen.findByText('You said: not stairs')).toBeTruthy();
+  });
+
+  test.each([
+    ['offline', () => new TypeError('Network request failed')],
+    ['a 5xx', () => new ApiError(503, {})],
+  ])('%s keeps the buttons and shows the error line', async (_name, error) => {
+    items = [seg({ id: 'a' })];
+    put.mockRejectedValue(error());
+    await render(<HistoryScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Yes' }));
+    expect(
+      await screen.findByText("Couldn't save your answer. Try again."),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Yes' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'No' })).toBeEnabled();
+    expect(screen.queryByText(/You said/)).toBeNull();
+
+    put.mockResolvedValue(undefined); // the retry works and clears the line
+    await fireEvent.press(screen.getByRole('button', { name: 'Yes' }));
+    expect(await screen.findByText('You said: stairs')).toBeTruthy();
+    expect(
+      screen.queryByText("Couldn't save your answer. Try again."),
+    ).toBeNull();
+  });
+
+  test('a 404 says the climb is gone', async () => {
+    items = [seg({ id: 'a' })];
+    put.mockRejectedValue(new ApiError(404, {}));
+    await render(<HistoryScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'No' }));
+    expect(
+      await screen.findByText('This climb is no longer on the server.'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/You said/)).toBeNull();
+  });
+
+  test('rows loaded with an answer show it', async () => {
+    items = [
+      seg({ id: 'a', is_stairs: false }),
+      seg({ id: 'b', is_stairs: true }),
+      seg({ id: 'c', is_stairs: null }),
+    ];
+    await render(<HistoryScreen />);
+    expect(await screen.findByText('You said: not stairs')).toBeTruthy();
+    expect(screen.getByText('You said: stairs')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Change' })).toHaveLength(2);
+    expect(screen.getAllByText('Was this a stair climb?')).toHaveLength(1);
+    expect(put).not.toHaveBeenCalled();
+  });
+});
+
 describe('Climb today', () => {
   const navigation = {
     navigate: jest.fn(),

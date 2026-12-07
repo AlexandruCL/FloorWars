@@ -230,6 +230,22 @@ export const landingScan: JsonBody<'/landing-scans', 'post'> = {
   building_id: 4,
 };
 
+// PUT /me/segments/{segment_id}/label (0.12.0-draft)
+export const segmentLabel: Schemas['SegmentLabel'] = { is_stairs: true };
+// @ts-expect-error is_stairs is required
+export const segmentLabelMissing: Schemas['SegmentLabel'] = {};
+export const segmentLabelExtra: Schemas['SegmentLabel'] = {
+  is_stairs: false,
+  // @ts-expect-error no other properties
+  note: 'x',
+};
+export const answered: Schemas['SegmentRecord']['is_stairs'][] = [
+  true,
+  false,
+  null,
+  undefined,
+];
+
 // Typed client calls: these only need to compile; the runtime test below exercises one.
 export async function typedCalls() {
   const tokens: Schemas['TokenPair'] = await api('post', '/auth/verify', {
@@ -244,5 +260,13 @@ export async function typedCalls() {
     '/buildings/{id}/standings',
     { path: { id: 1 } },
   );
-  return { tokens, result, buildingStandings };
+  const labelled: undefined = await api(
+    'put',
+    '/me/segments/{segment_id}/label',
+    {
+      path: { segment_id: '7c9e6679-7425-40de-944b-e07fc1f90ae7' },
+      body: segmentLabel,
+    },
+  );
+  return { tokens, result, buildingStandings, labelled };
 }
