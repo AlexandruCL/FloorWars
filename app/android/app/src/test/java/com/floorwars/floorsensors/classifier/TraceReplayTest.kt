@@ -15,6 +15,8 @@ class TraceReplayTest {
     private data class Result(
         val file: String,
         val label: String,
+        val placement: String,
+        val device: String,
         val predicted: SegmentClass,
         val segments: List<String>
     )
@@ -73,7 +75,15 @@ class TraceReplayTest {
                 )
             }
             val predicted = traceClass(segments.map { classifier.classify(it) })
-            Result(file.name, label!!, predicted, described)
+            val placement = trace.metadata.getValue("placement")
+            Result(
+                file.name,
+                label!!,
+                placement,
+                trace.metadata.getValue("device_model"),
+                predicted,
+                described
+            )
         }
     }
 
@@ -91,18 +101,41 @@ class TraceReplayTest {
             }
             out.appendLine("  ${expected(label)}")
         }
-        out.appendLine("%-12s%16s%16s".format("class", "precision", "recall"))
-        for (c in classes) {
-            val hits = results.count { it.predicted == c && expected(it.label) == c }
-            val precision = ratio(hits, results.count { it.predicted == c })
-            val recall = ratio(hits, results.count { expected(it.label) == c })
-            out.appendLine("%-12s%16s%16s".format(c, precision, recall))
-        }
+        scores(out, results)
         for (r in results.filter { it.predicted != expected(it.label) }) {
             val got = "expected ${expected(r.label)}, got ${r.predicted}"
             out.appendLine("miss ${r.file}: $got; ${r.segments}")
         }
+        // Evaluation (Week 6): the same scores per device model and per placement, from the trace headers.
+        for ((key, group) in results.groupBy { "device ${it.device}" }.toSortedMap() +
+            results.groupBy { "placement ${it.placement}" }.toSortedMap()) {
+            out.appendLine("$key, ${group.size} files")
+            scores(out, group)
+        }
         println(out)
+    }
+
+    private fun scores(out: StringBuilder, results: List<Result>) {
+        out.appendLine("%-12s%16s%16s%16s".format("class", "precision", "recall", "f1"))
+        for (c in SegmentClass.entries) {
+            val hits = results.count { it.predicted == c && expected(it.label) == c }
+            val predicted = results.count { it.predicted == c }
+            val expectedCount = results.count { expected(it.label) == c }
+            // F1 = 2PR/(P+R), which equals 2*hits/(predicted+expected) and stays defined when P or R is 0/0.
+            val f1 = if (predicted + expectedCount == 0) {
+                "n/a"
+            } else {
+                "%.2f".format(Locale.US, 2.0 * hits / (predicted + expectedCount))
+            }
+            out.appendLine(
+                "%-12s%16s%16s%16s".format(
+                    c,
+                    ratio(hits, predicted),
+                    ratio(hits, expectedCount),
+                    f1
+                )
+            )
+        }
     }
 
     private fun ratio(hits: Int, total: Int): String {
