@@ -26,10 +26,11 @@ Scope, decided by Ionut 2026-12-06: only what makes the app work. The checklist 
   `c945d6e0dc35c61368f386abbe299e8d03042e26d607d3957164022cda68a186`.
 - **W6-2 export and delete on production (2026-12-07):** `--export --delete` on a test user, all
   steps OK (export 200, delete 204, old token 401). A `+` address was refused first (422, by design).
+- **`v1.0` published (2026-12-07 20:25 UTC)** on `c6d4620`: https://github.com/AlexandruCL/FloorWars/releases/tag/v1.0.
+  The downloaded APK has the release certificate, version 1.0, no location permission.
 
 ## Open
 
-- **`v1.0`:** Ionut picks the commit, Cristea pushes the tag.
 - **Phones, on the `v1.0` APK (Cristea, with Ionut for the threshold loop):** the list is in
   `cristea/week_6/finish_week_6.md` sections 4 and 5.
 - **W6-4 freeze, from 2026-12-09 12:00:** backup check, restore drill, rollback rehearsal.
