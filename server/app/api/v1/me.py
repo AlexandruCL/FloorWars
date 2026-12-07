@@ -1,4 +1,5 @@
-"""``GET /v1/me/segments``, ``/v1/me/season-stats``, ``/v1/me/export`` and ``DELETE /v1/me``.
+"""``GET /v1/me/segments``, ``PUT /v1/me/segments/{segment_id}/label``, ``/v1/me/season-stats``,
+``/v1/me/export`` and ``DELETE /v1/me``.
 
 Problem types (404): ``season-not-found``, ``no-active-season``. ``pending`` is never returned
 (pending rows live on the phone). Rejected segments past the 200-per-hour cap are not stored, so
@@ -9,8 +10,8 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query, Request, Response
-from pydantic import BaseModel, ConfigDict
+from fastapi import APIRouter, Body, Query, Request, Response
+from pydantic import BaseModel, ConfigDict, StrictBool
 
 from app.api.deps import CurrentUser, DbSession, Limiter
 from app.api.problems import problem_doc
@@ -38,6 +39,13 @@ class SegmentRecordOut(BaseModel):
     status: Literal["verified", "rejected"]
     steps_scored: int
     reason: str | None
+    is_stairs: bool | None
+
+
+class SegmentLabelIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    is_stairs: StrictBool
 
 
 class SegmentPageOut(BaseModel):
@@ -95,11 +103,34 @@ def list_my_segments(
                 status=r.status,  # type: ignore[arg-type]
                 steps_scored=r.steps_scored,
                 reason=r.reject_reason,
+                is_stairs=is_stairs,
             )
-            for r in rows
+            for r, is_stairs in rows
         ],
         next_cursor=next_cursor,
     )
+
+
+@router.put(
+    "/me/segments/{segment_id}/label",
+    status_code=204,
+    response_class=Response,
+    responses={
+        401: problem_doc("Missing or invalid access token."),
+        404: problem_doc("No segment with that id belongs to the caller."),
+        422: problem_doc("Bad ``segment_id`` or body."),
+    },
+    operation_id="labelMySegment",
+)
+def label_my_segment(
+    user: CurrentUser,
+    db: DbSession,
+    segment_id: uuid.UUID,
+    body: Annotated[SegmentLabelIn, Body()],
+) -> Response:
+    """The caller's answer to "was this a stair climb?"; a second PUT replaces it."""
+    segments.label(db, user.id, segment_id, body.is_stairs)
+    return Response(status_code=204)
 
 
 @router.get(

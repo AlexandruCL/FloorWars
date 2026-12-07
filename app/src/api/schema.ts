@@ -335,6 +335,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/segments/{segment_id}/label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Answer "was this a stair climb?" for one of the caller's segments
+         * @description Ground truth for the evaluation. Stores the caller's answer for the segment, in any status;
+         *     a second PUT replaces the answer. GET /me/segments returns it as is_stairs.
+         */
+        put: operations["labelMySegment"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/events": {
         parameters: {
             query?: never;
@@ -610,6 +631,8 @@ export interface components {
             sessions: Record<string, never>[];
             /** @description The user's upload receipts (idempotency records) with their status and times. */
             receipts: Record<string, never>[];
+            /** @description The user's answers to "was this a stair climb?" (segment_id, is_stairs, labelled_at). */
+            segment_labels: Record<string, never>[];
         };
         JoinRequest: {
             team_id: number;
@@ -851,6 +874,12 @@ export interface components {
             reason: components["schemas"]["RejectionReason"] | null;
             /** @description Verified stair steps credited for the segment. Inferred: 0 while pending or when rejected. */
             steps_scored: number;
+            /** @description The user's answer to "was this a stair climb?" (PUT /me/segments/{segment_id}/label); absent or null when not answered. */
+            is_stairs?: boolean | null;
+        };
+        /** @description The user's answer to "was this a stair climb?" for one segment. */
+        SegmentLabel: {
+            is_stairs: boolean;
         };
         SegmentPage: {
             items: components["schemas"]["SegmentRecord"][];
@@ -1521,6 +1550,42 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    labelMySegment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The segment's id (SegmentFields.id). */
+                segment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SegmentLabel"];
+            };
+        };
+        responses: {
+            /** @description Answer stored. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description No segment with that id belongs to the caller. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             422: components["responses"]["ValidationError"];
         };
     };

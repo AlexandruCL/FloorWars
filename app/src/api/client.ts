@@ -12,7 +12,7 @@ export const API_BASE_URL = 'https://api.floorwars.me/v1';
 // WS /v1/ws on the same host (https becomes wss).
 export const WS_URL = `${API_BASE_URL.replace(/^http/, 'ws')}/ws`;
 
-type Method = 'get' | 'post' | 'delete';
+type Method = 'get' | 'post' | 'put' | 'delete';
 type Operation<P extends keyof paths, M extends Method> = NonNullable<
   paths[P][M]
 >;

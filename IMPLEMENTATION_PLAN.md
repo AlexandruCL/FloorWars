@@ -254,6 +254,7 @@ Third normal form. The only derived data are `team_building_score` and `building
 | `climb_segment` | `id uuid` (client-generated), `device_id`, `user_id FK`, `team_id FK`, `season_id FK`, `checkin_id FK`, `building_id FK`, `steps_scored smallint`, `points int`, `ascent_m real`, `duration_s real`, `vert_speed_mps real`, `steps int`, `stair_prob real`, `status text` (`verified`, `rejected`), `reject_reason text NULL`, `started_at timestamptz` (partition key, monthly), PK `(id, started_at)` | Core fact table, partitioned by month. Rejected segments are stored with their reason. Index on `checkin_id` (0005_fk_indexes). |
 | `segment_receipt` | `device_id`, `id`, `user_id FK`, `status`, `reject_reason`, `steps_scored`, `created_at`, PK `(device_id, id)` | Unpartitioned, makes uploads idempotent (a partitioned table cannot enforce `UNIQUE(device_id, id)` without the partition key). Index on `user_id` (0005_fk_indexes). |
 | `fraud_flag` | `id bigint PK`, `segment_id`, `segment_started_at`, `user_id FK`, `rule text`, `created_at`, `resolved_at`, `resolution_note text NULL` (at most 500 characters, migration 0008_w5_admin; exported in `MyDataExport.fraud_flags`, never logged) | No foreign key to `climb_segment`, so dropping a partition is never blocked. Index on `user_id` (0005_fk_indexes). |
+| `segment_label` | `user_id FK` (ON DELETE CASCADE), `segment_id uuid`, `is_stairs boolean`, `labelled_at timestamptz`, PK `(user_id, segment_id)` (migration 0011_segment_label) | The user's answer to "Was this a stair climb?" (ground truth, Week 6). No foreign key to `climb_segment` (partitioned, as `fraud_flag`). Exported in `MyDataExport.segment_labels`, deleted with the user. |
 | `team_building_score` | `season_id`, `building_id`, `team_id` (composite PK), `points int`, `steps int` | Derived. Season totals. |
 | `building_claim` | `season_id`, `building_id` (composite PK), `team_id FK NULL` (null = unowned), `claimed_at NULL` | Derived. Current owner per season and building, from the rolling 7 days. |
 | `game_event` | `id bigint PK`, `kind` (`building_flipped`, `season_state`), `season_id`, `building_id`, `from_team`, `to_team`, `payload jsonb`, `created_at` | Append-only, written in the claim transaction (7.2.1). |
@@ -313,7 +314,8 @@ PDF-defined: `POST /v1/segments`, `GET /v1/buildings/{id}/standings` (was `/floo
 | `GET /v1/buildings/{id}/standings` | Team standings and current owner for the building in the active season | One query |
 | `GET /v1/leaderboards` | Individual, team, building | Served from Valkey sorted sets |
 | `GET /v1/me/season-stats` | Personal stats, landmarks progress, share-card data | |
-| `GET /v1/me/segments` | Personal history | |
+| `GET /v1/me/segments` | Personal history; each row carries the user's `is_stairs` answer (null when not answered) | |
+| `PUT /v1/me/segments/{segment_id}/label` | The answer to "Was this a stair climb?" on History (contract 0.12.0-draft); 204, 404 when the segment is not the caller's; a second PUT replaces it | |
 | `GET /v1/me/events` | Game events after a given id, of every season the user has joined | Notification fallback and WebSocket replay (7.2.1); ordered by id, paged |
 | `POST /v1/landing-scans` | Barometer-less fallback scan on a stair landing | 6 attempts/hour, 1 per building per 10 min, 12 credited per day |
 | `GET /v1/config` | Classifier thresholds (versioned) | Revert in seconds without a deploy |

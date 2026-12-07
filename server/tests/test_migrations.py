@@ -30,6 +30,7 @@ TABLES = {
     "building",
     "refresh_token",
     "otp_challenge",
+    "segment_label",
 }
 
 
@@ -151,8 +152,12 @@ def test_user_delete_cascades(conn: Connection) -> None:
         ),
         {"u": user_id, "h": b"\x01" * 32},
     )
+    conn.execute(
+        text("INSERT INTO segment_label (user_id, segment_id, is_stairs) VALUES (:u, :s, true)"),
+        {"u": user_id, "s": uuid.uuid4()},
+    )
     conn.execute(text('DELETE FROM "user" WHERE id = :u'), {"u": user_id})
-    for table in ("device", "team_membership", "refresh_token"):
+    for table in ("device", "team_membership", "refresh_token", "segment_label"):
         count = conn.execute(
             text(f"SELECT count(*) FROM {table} WHERE user_id = :u"),  # noqa: S608 (fixed names)
             {"u": user_id},
@@ -205,3 +210,23 @@ def test_downgrade_and_upgrade_roundtrip(engine: Engine) -> None:
     finally:
         command.upgrade(cfg, "head")  # restore head even if the downgrade check failed
     assert _public_tables(engine) >= TABLES
+
+
+def test_segment_label_migration_down_and_up(engine: Engine) -> None:
+    """0011 alone: down to 0010 drops only ``segment_label``, up brings it back."""
+    cfg = _alembic_config()
+    try:
+        command.downgrade(cfg, "0010_checkin_pick")
+        tables = _public_tables(engine)
+        assert "segment_label" not in tables and "climb_segment" in tables
+    finally:
+        command.upgrade(cfg, "head")
+    assert "segment_label" in _public_tables(engine)
+
+
+def test_segment_label_has_no_fk_to_climb_segment(engine: Engine) -> None:
+    """Partitioned ``climb_segment``: a partition drop must never be blocked (like fraud_flag)."""
+    fks = inspect(engine).get_foreign_keys("segment_label")
+    assert [(fk["referred_table"], fk["options"].get("ondelete")) for fk in fks] == [
+        ("user", "CASCADE")
+    ]

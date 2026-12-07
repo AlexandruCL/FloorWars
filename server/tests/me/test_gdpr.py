@@ -55,8 +55,16 @@ def game(make_app: Callable[..., TestClient]) -> Game:
         db.commit()
     world = make_world(client)
     rival, victim = world.climber("ETC"), world.climber("AC")
-    rival.ok(climb(minutes_ago=5))
-    victim.ok(climb(minutes_ago=3), climb(minutes_ago=1))
+    rival_climb = climb(minutes_ago=5)
+    rival.ok(rival_climb)
+    labelled = climb(minutes_ago=3)
+    victim.ok(labelled, climb(minutes_ago=1))
+    # Ground truth (0011_segment_label): one answer each, through the API.
+    for user, segment in ((victim, labelled), (rival, rival_climb)):
+        r = client.put(
+            f"/v1/me/segments/{segment['id']}/label", json={"is_stairs": True}, headers=user.headers
+        )
+        assert r.status_code == 204, r.text
     now = datetime.now(UTC)
     with _db(client) as db:
         # A landing scan (counted in the score) and the rows the pipeline does not write.
@@ -139,7 +147,11 @@ def _owner(game: Game) -> str | None:
 def test_routes_match_contract() -> None:
     paths = yaml.safe_load(CONTRACT.read_text(encoding="utf-8"))["paths"]
     served = create_app(Settings(env="dev", log_level="WARNING")).openapi()["paths"]
-    for path, method in (("/me/export", "get"), ("/me", "delete")):
+    for path, method in (
+        ("/me/export", "get"),
+        ("/me", "delete"),
+        ("/me/segments/{segment_id}/label", "put"),
+    ):
         ours, theirs = served[f"/v1{path}"][method], paths[path][method]
         assert ours["operationId"] == theirs["operationId"]
         assert set(ours["responses"]) == set(theirs["responses"])
@@ -170,7 +182,10 @@ def test_export_shape_and_only_the_callers_rows(game: Game) -> None:
         "receipts": scalar(
             client, "SELECT count(*) FROM segment_receipt WHERE user_id = :u", u=victim.user_id
         ),
+        "segment_labels": 1,
     }
+    assert set(body["segment_labels"][0]) == {"segment_id", "is_stairs", "labelled_at"}
+    assert body["segment_labels"][0]["is_stairs"] is True
     assert counts["receipts"] >= 2
     assert set(body["sessions"][0]) >= {"id", "family_id", "created_at", "expires_at", "revoked_at"}
     assert set(body["checkins"][0]) >= {"building_id", "method", "valid_from", "valid_to"}
@@ -262,6 +277,8 @@ def test_delete_removes_every_row_and_rebalances_the_game(game: Game) -> None:
         "someone.else@student.upt.ro"
     ]
     assert scalar(client, "SELECT count(*) FROM fraud_flag") == rival_flags  # the rival's stay
+    assert "segment_label" in left  # the cascade from user took the victim's answer
+    assert scalar(client, "SELECT count(*) FROM segment_label") == 1  # the rival's stays
 
     # team_building_score equals a fresh sum of what is left; the building flipped to ETC.
     with _db(client) as db:
