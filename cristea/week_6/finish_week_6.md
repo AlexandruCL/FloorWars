@@ -6,9 +6,9 @@ Written 2026-12-07, while the Week 6 PRs were open. These steps are W6-5 of `wee
 
 The coordinating session pushes each branch and opens its PR after the previous one merges, rebased on `main`:
 
-- [ ] #134 `feat/w6-truth` (contract 0.12.0-draft, migration `0011_segment_label`, the History label line)
-- [ ] `fix/w6-polish` (time on one line on You and History, "1 step", status bar, debug strip removed, Dependabot ESLint rule, `.gitignore`)
-- [ ] `feat/w6-wall` (Wall view, `setWallMode`)
+- [x] #134 `feat/w6-truth` (contract 0.12.0-draft, migration `0011_segment_label`, the History label line)
+- [x] #135 `fix/w6-polish` (time on one line on You and History, "1 step", status bar, debug strip removed, Dependabot ESLint rule, `.gitignore`)
+- [x] #136 `feat/w6-wall` (Wall view, `setWallMode`)
 - [ ] `docs/w6-finish` (evaluation, demo script, Week 5 docs, this file)
 
 ## 2. Deploy the server (after #134 merges)
