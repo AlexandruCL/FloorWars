@@ -142,6 +142,7 @@ EXPORT_SECTIONS = {
     "fraud_flags",
     "sessions",
     "receipts",
+    "segment_labels",
 }
 
 
