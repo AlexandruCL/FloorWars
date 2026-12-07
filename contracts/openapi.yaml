@@ -1,11 +1,16 @@
 openapi: 3.1.0
 info:
   title: FloorWars API
-  version: 0.11.1-draft
+  version: 0.12.0-draft
   description: |
     Approved by both members on 2026-10-21. Every later change is a PR reviewed by the other member.
 
     Changelog:
+    - 0.12.0-draft (2026-12-07, Cristea): ground truth for the evaluation. New
+      PUT /me/segments/{segment_id}/label (SegmentLabel {is_stairs}): the user answers "was this a stair
+      climb?" for one of their stored segments; 204, 404 when no segment with that id belongs to the
+      caller; a second PUT changes the answer. SegmentRecord gains the optional is_stairs (boolean or
+      null; absent or null means not answered). MyDataExport gains segment_labels. Additive only.
     - 0.11.1-draft (2026-12-06, Ionut, W5-10 review): POST /checkins documents its 429 (30 per hour per
       user, Retry-After) and 503 and lists every 403 problem type; min_ascent_m and max_ascent_m get
       bounds (2.0 to 120.0, min below max); MyDataExport descriptions name the exported fields (user
@@ -536,6 +541,36 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '422': { $ref: '#/components/responses/ValidationError' }
 
+  /me/segments/{segment_id}/label:
+    put:
+      tags: [me]
+      operationId: labelMySegment
+      summary: Answer "was this a stair climb?" for one of the caller's segments
+      description: |
+        Ground truth for the evaluation. Stores the caller's answer for the segment, in any status;
+        a second PUT replaces the answer. GET /me/segments returns it as is_stairs.
+      parameters:
+        - name: segment_id
+          in: path
+          required: true
+          description: The segment's id (SegmentFields.id).
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SegmentLabel' }
+      responses:
+        '204':
+          description: Answer stored.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: No segment with that id belongs to the caller.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
   /me/events:
     get:
       tags: [me]
@@ -901,7 +936,7 @@ components:
         Everything stored about the caller (GDPR access). Each list holds the caller's rows only, as
         plain JSON objects with the stored columns; timestamps are UTC ISO 8601. Never included: token
         hashes, sign-in code hashes, other users' data.
-      required: [exported_at, user, devices, memberships, checkins, segments, landing_scans, fraud_flags, sessions, receipts]
+      required: [exported_at, user, devices, memberships, checkins, segments, landing_scans, fraud_flags, sessions, receipts, segment_labels]
       properties:
         exported_at: { type: string, format: date-time }
         user:
@@ -938,6 +973,10 @@ components:
         receipts:
           type: array
           description: The user's upload receipts (idempotency records) with their status and times.
+          items: { type: object }
+        segment_labels:
+          type: array
+          description: The user's answers to "was this a stair climb?" (segment_id, is_stairs, labelled_at).
           items: { type: object }
       unevaluatedProperties: false
 
@@ -1347,7 +1386,18 @@ components:
               minimum: 0
               maximum: 2000
               description: 'Verified stair steps credited for the segment. Inferred: 0 while pending or when rejected.'
+            is_stairs:
+              type: [boolean, 'null']
+              description: The user's answer to "was this a stair climb?" (PUT /me/segments/{segment_id}/label); absent or null when not answered.
       unevaluatedProperties: false
+
+    SegmentLabel:
+      type: object
+      description: The user's answer to "was this a stair climb?" for one segment.
+      required: [is_stairs]
+      properties:
+        is_stairs: { type: boolean }
+      additionalProperties: false
 
     SegmentPage:
       type: object
