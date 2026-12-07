@@ -43,5 +43,7 @@ export async function todayFigures(
 }
 
 export function todayText(f: { steps: number; metres: number }): string {
-  return `Verified today: ${f.steps} steps, ${f.metres.toFixed(1)} m`;
+  return `Verified today: ${f.steps} ${
+    f.steps === 1 ? 'step' : 'steps'
+  }, ${f.metres.toFixed(1)} m`;
 }

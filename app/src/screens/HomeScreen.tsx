@@ -138,9 +138,9 @@ function Today({ onPress }: { onPress: () => void }) {
     ) : null;
   }
   const floors = floorEquivalent(f.steps);
-  const detail = `${f.steps.toLocaleString(
-    'en-US',
-  )} verified steps, ${f.metres.toFixed(1)} m up`;
+  const detail = `${f.steps.toLocaleString('en-US')} verified ${
+    f.steps === 1 ? 'step' : 'steps'
+  }, ${f.metres.toFixed(1)} m up`;
   return (
     <Pressable
       accessibilityRole="button"

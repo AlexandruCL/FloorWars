@@ -131,6 +131,15 @@ describe('today figures', () => {
       'Verified today: 0 steps, 2.3 m',
     );
   });
+
+  test('exactly one step is "1 step"', () => {
+    expect(todayText({ steps: 1, metres: 3 })).toBe(
+      'Verified today: 1 step, 3.0 m',
+    );
+    expect(todayText({ steps: 2, metres: 3 })).toBe(
+      'Verified today: 2 steps, 3.0 m',
+    );
+  });
 });
 
 describe('rejection reasons', () => {

@@ -203,6 +203,25 @@ test('today: floors (estimate) as the hero number, and it opens history', async 
   expect(navigation.navigate).toHaveBeenCalledWith('History');
 });
 
+test.each([
+  [1, '1 verified step, 0.2 m up'],
+  [2, '2 verified steps, 0.2 m up'],
+])('today: %i verified steps reads "%s"', async (steps, text) => {
+  segments = async () => ({
+    items: [
+      {
+        started_at: new Date(NOW - 60000).toISOString(),
+        status: 'verified',
+        steps_scored: steps,
+        ascent_m: 0.2,
+      },
+    ],
+    next_cursor: null,
+  });
+  await show();
+  expect(await screen.findByText(text)).toBeTruthy();
+});
+
 test('healthy: one line of status and no notices', async () => {
   await show();
   expect(await screen.findByText('Detection on.')).toBeTruthy();
