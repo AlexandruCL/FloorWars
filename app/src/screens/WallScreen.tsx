@@ -192,13 +192,17 @@ const styles = StyleSheet.create({
   sideIn: { gap: 24, paddingRight: 40 },
   name: { paddingTop: 4 },
   block: { gap: 24 },
+  // A long team code pushes the total under the tag instead of off the screen (DESIGN.md 13).
   row: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 16,
+    columnGap: 16,
+    rowGap: 4,
     paddingVertical: 6,
   },
   total: {
+    flexShrink: 1,
     fontFamily: fonts.semibold,
     fontSize: 24,
     lineHeight: 28,

@@ -87,6 +87,30 @@ test('the drawing, the name, each total and the last flip', async () => {
   });
 });
 
+test('worst cases: a 40-character team code and 12 teams', async () => {
+  const long = 'X'.repeat(40);
+  const teams = Array.from({ length: 12 }, (_, i) => ({
+    team_id: i + 1,
+    code: i === 0 ? long : `T${i}`,
+    color_hex: '#000000',
+    points: 77_550_905 - i,
+  }));
+  standingsResult = async () =>
+    standings({
+      owner: { id: 1, code: long, color_hex: '#000000' },
+      teams,
+    });
+  await show();
+  const top = await screen.findByText('77,550,905 points');
+  // No layout engine here: check that the row may wrap the total under the tag.
+  expect(top.parent).toHaveStyle({ flexWrap: 'wrap' });
+  expect(screen.getAllByText(/^[\d,]+ points$/)).toHaveLength(12);
+  expect(screen.getAllByText(long).length).toBeGreaterThan(0);
+  expect(
+    screen.getByText(new RegExp(`^${long} took it at `)),
+  ).toBeOnTheScreen();
+});
+
 test('a claim from yesterday says so', async () => {
   const y = new Date();
   y.setDate(y.getDate() - 1);
