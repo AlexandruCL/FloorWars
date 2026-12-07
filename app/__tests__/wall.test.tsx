@@ -1,5 +1,6 @@
 import { act, render, screen, userEvent } from '@testing-library/react-native';
 import { api } from '../src/api/client';
+import { atTime } from '../src/checkin/state';
 import { clearReadCache, clock } from '../src/data/useRead';
 import { FloorSensors } from '../src/native/floorSensors';
 import { useGameEvents } from '../src/realtime/useGameEvents';
@@ -37,8 +38,6 @@ const standings = (over = {}) => ({
   teams: [ETC, AC],
   ...over,
 });
-// The bar is hidden from screen readers; the totals carry the numbers.
-const HIDDEN = { includeHiddenElements: true };
 let standingsResult: () => Promise<unknown>;
 let standingsCalls: number;
 let socket: string;
@@ -60,24 +59,27 @@ beforeEach(() => {
   });
 });
 
-const show = () =>
-  render(
-    <WallScreen
-      {...({ route: { params: { buildingId: 7 } }, navigation } as any)}
-    />,
-  );
+const wall = () => (
+  <WallScreen
+    {...({ route: { params: { buildingId: 7 } }, navigation } as any)}
+  />
+);
+const show = () => render(wall());
 const event = (e: object) =>
   act(() => hook.mock.calls[hook.mock.calls.length - 1][0](e));
 
-test('the name, the bar, each total and the last flip', async () => {
+test('the drawing, the name, each total and the last flip', async () => {
   await show();
   expect(await screen.findByText('30 points')).toBeOnTheScreen();
   expect(screen.getByRole('header', { name: 'Library' })).toBeOnTheScreen();
-  expect(screen.getByText('10 points')).toBeOnTheScreen();
-  expect(screen.getByTestId('bar-AC', HIDDEN)).toHaveStyle({ flex: 30 });
-  expect(screen.getByTestId('bar-ETC', HIDDEN)).toHaveStyle({ flex: 10 });
   expect(
-    screen.getByText(`AC took it at ${clock(Date.parse(CLAIMED))}`),
+    screen.getByLabelText(
+      'Library. Owned by AC. AC 75 percent, ETC 25 percent.',
+    ),
+  ).toBeOnTheScreen();
+  expect(screen.getByText('10 points')).toBeOnTheScreen();
+  expect(
+    screen.getByText(`AC took it at ${atTime(Date.parse(CLAIMED))}`),
   ).toBeOnTheScreen();
   expect(screen.queryByText('Live updates paused')).not.toBeOnTheScreen();
   expect(apiMock).toHaveBeenCalledWith('get', '/buildings/{id}/standings', {
@@ -85,7 +87,18 @@ test('the name, the bar, each total and the last flip', async () => {
   });
 });
 
-test('loading shows the bar outline and no numbers', async () => {
+test('a claim from yesterday says so', async () => {
+  const y = new Date();
+  y.setDate(y.getDate() - 1);
+  y.setHours(9, 5, 0, 0);
+  standingsResult = async () => standings({ claimed_at: y.toISOString() });
+  await show();
+  expect(
+    await screen.findByText(`AC took it at ${clock(y.getTime())} yesterday`),
+  ).toBeOnTheScreen();
+});
+
+test('loading: the drawing unlit and no numbers', async () => {
   standingsResult = () => new Promise(() => {});
   await show();
   expect(screen.getByLabelText('Loading')).toBeOnTheScreen();
@@ -107,11 +120,28 @@ test('offline: the message and Retry, which reads again', async () => {
   expect(standingsCalls).toBe(2);
 });
 
-test('socket down: the last numbers stay with a paused line', async () => {
-  socket = 'closed';
+test('the first connect is not a pause', async () => {
+  socket = 'connecting';
   await show();
   expect(await screen.findByText('30 points')).toBeOnTheScreen();
-  expect(screen.getByText('Live updates paused')).toBeOnTheScreen();
+  expect(screen.queryByText('Live updates paused')).not.toBeOnTheScreen();
+});
+
+test('socket dropped after open: the numbers stay, paused until it reopens', async () => {
+  socket = 'connecting';
+  await show();
+  await screen.findByText('30 points');
+  for (const [state, paused] of [
+    ['open', false],
+    ['closed', true],
+    ['connecting', true],
+    ['open', false],
+  ] as const) {
+    socket = state;
+    await screen.rerender(wall());
+    expect(screen.getByText('30 points')).toBeOnTheScreen();
+    expect(!!screen.queryByText('Live updates paused')).toBe(paused);
+  }
 });
 
 test('no score yet', async () => {
@@ -124,7 +154,7 @@ test('no score yet', async () => {
   expect(screen.queryByText(/took it at/)).not.toBeOnTheScreen();
 });
 
-test('a flip updates the bar, the totals and the last-flip line', async () => {
+test('a flip updates the drawing, the totals and the last-flip line', async () => {
   await show();
   await screen.findByText('30 points');
   const at = '2026-12-07T14:02:00Z';
@@ -144,9 +174,13 @@ test('a flip updates the bar, the totals and the last-flip line', async () => {
   });
   expect(await screen.findByText('41 points')).toBeOnTheScreen();
   expect(
-    screen.getByText(`ETC took it at ${clock(Date.parse(at))}`),
+    screen.getByText(`ETC took it at ${atTime(Date.parse(at))}`),
   ).toBeOnTheScreen();
-  expect(screen.getByTestId('bar-ETC', HIDDEN)).toHaveStyle({ flex: 41 });
+  expect(
+    screen.getByLabelText(
+      'Library. Owned by ETC. ETC 58 percent, AC 42 percent.',
+    ),
+  ).toBeOnTheScreen();
   expect(standingsCalls).toBe(2);
 });
 

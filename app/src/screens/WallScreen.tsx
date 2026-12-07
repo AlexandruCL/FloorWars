@@ -12,7 +12,8 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api/client';
-import { clock, useRead } from '../data/useRead';
+import { atTime } from '../checkin/state';
+import { useRead } from '../data/useRead';
 import { FloorSensors } from '../native/floorSensors';
 import type { MainStackParamList } from '../navigation/types';
 import { useGameEvents } from '../realtime/useGameEvents';
@@ -21,7 +22,6 @@ import { pointsText } from '../standings/fight';
 import { REORDER, useFlipReplay } from '../standings/useFlipReplay';
 import { Button, colors, fonts, TeamTag, type } from '../ui/parts';
 import { Pictogram } from '../ui/Pictogram';
-import { teamTone } from '../ui/tone';
 
 type Props = NativeStackScreenProps<MainStackParamList, 'Wall'>;
 
@@ -53,8 +53,8 @@ function useWallMode(navigation: Props['navigation']): boolean {
   return focused;
 }
 
-// One building on a landscape screen for a wall (W6-2): the drawing, the stacked team bar, each
-// team's total and the last flip, live from the one socket.
+// One building on a landscape screen for a wall (W6-2): the drawing, each team's total and the
+// last flip, live from the one socket.
 export function WallScreen({ route, navigation }: Props) {
   const id = Number(route.params.buildingId);
   const standings = useRead(`standings:${id}`, () =>
@@ -70,6 +70,12 @@ export function WallScreen({ route, navigation }: Props) {
       setFlip({ team: e.to_team, at: e.at });
     }
   });
+  // Paused only once the socket has been open and dropped, not during the first connect.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (status === 'open' && !wasOpen) {
+    setWasOpen(true);
+  }
+  const paused = wasOpen && status !== 'open';
   const last =
     flip ??
     (owner && data?.claimed_at ? { team: owner, at: data.claimed_at } : null);
@@ -87,11 +93,19 @@ export function WallScreen({ route, navigation }: Props) {
   );
   const drawH = height - pad.paddingTop - pad.paddingBottom;
 
-  let body;
+  // Without standings the drawing stands unlit; it must not tell a screen reader "no points".
+  const drawingA11y = data
+    ? {}
+    : standings.loading
+    ? { accessible: true, accessibilityLabel: 'Loading' }
+    : {
+        accessibilityElementsHidden: true,
+        importantForAccessibility: 'no-hide-descendants' as const,
+      };
+
+  let body = null;
   if (!data) {
-    body = standings.loading ? (
-      <View accessibilityLabel="Loading" style={[styles.bar, styles.outline]} />
-    ) : (
+    body = standings.loading ? null : (
       <View style={styles.block} accessibilityLiveRegion="polite">
         <Text style={styles.line}>
           Standings unavailable. Check your connection.
@@ -102,31 +116,10 @@ export function WallScreen({ route, navigation }: Props) {
       </View>
     );
   } else if (teams.length === 0) {
-    body = (
-      <View style={styles.block}>
-        <View style={[styles.bar, styles.outline]} />
-        <Text style={styles.line}>No climbs here yet this season.</Text>
-      </View>
-    );
+    body = <Text style={styles.line}>No climbs here yet this season.</Text>;
   } else {
     body = (
       <View style={styles.block}>
-        <View
-          style={styles.bar}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          {teams.map(t => (
-            <View
-              key={t.code}
-              testID={`bar-${t.code}`}
-              style={{
-                flex: t.points,
-                backgroundColor: teamTone(t.color_hex).tone,
-              }}
-            />
-          ))}
-        </View>
         <View>
           {teams.map(t => (
             <Animated.View layout={REORDER} key={t.code} style={styles.row}>
@@ -137,7 +130,7 @@ export function WallScreen({ route, navigation }: Props) {
         </View>
         {last && (
           <Text style={styles.line}>
-            {`${last.team} took it at ${clock(Date.parse(last.at))}`}
+            {`${last.team} took it at ${atTime(Date.parse(last.at))}`}
           </Text>
         )}
       </View>
@@ -147,22 +140,24 @@ export function WallScreen({ route, navigation }: Props) {
   return (
     <View style={[styles.fill, pad]}>
       <StatusBar hidden={focused} />
-      <BuildingDrawing
-        buildingId={id}
-        teams={teams}
-        owner={owner}
-        name={name}
-        width={drawW}
-        height={drawH}
-        unlit={!data}
-        replay={replay}
-      />
+      <View {...drawingA11y}>
+        <BuildingDrawing
+          buildingId={id}
+          teams={teams}
+          owner={owner}
+          name={name}
+          width={drawW}
+          height={drawH}
+          unlit={!data}
+          replay={replay}
+        />
+      </View>
       <ScrollView style={styles.side} contentContainerStyle={styles.sideIn}>
         <Text style={[type.title, styles.name]} accessibilityRole="header">
           {name}
         </Text>
         {body}
-        {data && status !== 'open' && (
+        {data && paused && (
           <View style={styles.paused} accessibilityLiveRegion="polite">
             <Pictogram name="alert" color={colors.warn} size={20} />
             <Text style={type.label}>Live updates paused</Text>
@@ -197,14 +192,6 @@ const styles = StyleSheet.create({
   sideIn: { gap: 24, paddingRight: 40 },
   name: { paddingTop: 4 },
   block: { gap: 24 },
-  bar: {
-    flexDirection: 'row',
-    gap: 2,
-    height: 32,
-    borderRadius: 4,
-    overflow: 'hidden',
-  },
-  outline: { borderWidth: 1, borderColor: colors.edge },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
