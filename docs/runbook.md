@@ -443,6 +443,9 @@ Done on the VM on 2026-12-06 (ops log below). The full step lists are in `infra/
 | 2026-12-07 20:25 | `c6d4620` | Release `v1.0` (tag pushed by Cristea, run 47905548608) | Published on GitHub Releases. `app-release.apk`, 144 MB, SHA-256 `9de912e53d9aeab43a2940daea47bc73b3115fef9668addf7c7f9e2f3f54413d`; downloaded and checked: release certificate `c945d6e0...a186`, versionCode 1, versionName 1.0, not debuggable, no location permission |
 | 2026-12-07 (about 21:10) | `f060ba2` | Ionut's current address added to `ADMIN_ALLOWED_IPS` and `TEAM_IPS` (the panel answered 403 from a new home address), same release redeployed | Panel sign-in page 200, Grafana asks for its login, healthz 200 |
 | 2026-12-07 21:23 | `f060ba2` | Threshold loop (plan 9.3) with `v1.0` on a Galaxy S20+ (SM-G985F/DS, Android 13): `rules-2` (`stairs_window_max_s` 170) activated in the panel before 21:17, app restarted | API log: `GET /v1/config` 200 at 21:23:36, after the activation and without a new build. `rules-1` active again (confirmed by Ionut) |
+| 2026-12-07 21:34 | `c6d4620` | Freeze, rollback rehearsal: deploy of the `v1.0` commit, `deploy.sh rollback`, deploy again (`server/` and `infra/` are the same in `f060ba2` and `c6d4620`) | Rollback done (Ionut; its time is in `/srv/floorwars/deploy.log`); last deploy 17.7 s, healthz 200; `current` c6d4620, `last_good` f060ba2 |
+| 2026-12-07 21:36 | `c6d4620` | Freeze, backup check: `backup.sh diff` by hand (the VM was off at 02:00 UTC, so there was no diff that night), `pgbackrest info` | 6 s; status ok; full `20261206-141559F`, diff `20261206-141559F_20261207-213623D` |
+| 2026-12-07 21:37 | `c6d4620` | Freeze, restore drill | **60 s** (target under 3600 s): files 56 s, WAL replay done at 59 s; `user` 2, `climb_segment` 5, `team_building_score` 3, `game_event` 3 |
 
 The runbook's `ssh deploy@<VM_IP>` form was replaced by `sudo /srv/floorwars/deploy.sh` on the VM (same script; the deploy key is not on Ionut's current PC).
 

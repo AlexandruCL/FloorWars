@@ -32,12 +32,14 @@ Scope, decided by Ionut 2026-12-06: only what makes the app work. The checklist 
   Ranks, check-in, and a test climb that showed up in the app.
 - **Threshold loop (2026-12-07):** `rules-2` activated, the phone's `GET /v1/config` 200 in the log
   afterwards, `rules-1` active again. The log proves the fetch, not that the phone applied it.
+- **W6-4 freeze (2026-12-07 evening):** production on `c6d4620`, the `v1.0` commit (`last_good`
+  `f060ba2`). Fresh differential backup, restore drill 60 s, rollback rehearsal done. No deploy
+  until after the demo without Ionut's go.
 
 ## Open
 
 - **Phones, on the `v1.0` APK (Cristea):** share cards and the rest of the list in
   `cristea/week_6/finish_week_6.md` sections 4 and 5.
-- **W6-4 freeze, from 2026-12-09 12:00:** backup check, restore drill, rollback rehearsal.
 - **W6-3 pilot:** no outside testers before the demo on 2026-12-10 (Cristea, 2026-12-07).
 - **Asked by Cristea, waiting on Ionut:** after-merge review of #112, #113, #114 and #116; the stale
   comment in `0008_w5_admin.py`; whether a paused season should hold uploads instead of rejecting

@@ -152,9 +152,9 @@ After each item, one line: `W6-n done | verify: <command> → <summary line> | c
   - W6-1 `v1.0` published 2026-12-07 20:25 UTC | verify: release run 47905548608 → success; downloaded APK: `apksigner verify --print-certs` → `CN=FloorWars`, SHA-256 `c945d6e0...a186`; `aapt dump badging` → versionCode 1, versionName 1.0, not debuggable; `aapt dump permissions` → no location permission | commit: c6d4620.
   - W6-1 done 2026-12-07 | verify: Ionut on a Galaxy S20+ (SM-G985F/DS, Android 13) with the published `v1.0` → signed in, Ranks loads, checked in, test climb shown | commit: c6d4620.
   - W6-2 threshold loop done 2026-12-07 | verify: API log → `GET /v1/config HTTP/1.1" 200` at 21:23:36 UTC, after `rules-2` was activated; `rules-1` active again | commit: f060ba2 (server), c6d4620 (app).
+  - W6-4 done 2026-12-07 | verify: `pgbackrest info` → status ok, full 2026-12-06 14:15, diff 2026-12-07 21:36 UTC; `restore-drill.sh` → drill total: 60 s; rollback rehearsal → last deploy 17.7 s, healthz 200, `current` c6d4620, `last_good` f060ba2 | commit: c6d4620.
 - **Blocked:** one line each, the question and the recommendation.
   - W6-2: the share cards on the `v1.0` APK (Cristea's phone).
-  - W6-4: starts 2026-12-09 12:00.
 - **Decisions:** Ionut's answers only, one line each, dated, with the reason. You make no entries of your own.
   - 2026-12-06: Week 6 scope is only what makes the app work: the signed release APK, the Week 5 app checks on production, pilot operations and the freeze. The W6-a to W6-l findings and the other plan Week 6 items are documented, not built; Ionut decides later.
   - 2026-12-06: no fixed dates; Ionut decides when the pilot, the freeze and the demo happen.
@@ -171,7 +171,7 @@ After each item, one line: `W6-n done | verify: <command> → <summary line> | c
   - 2026-12-06: Ionut picks the release commit on `main`; Cristea pushes the `v1.0` tag (replaces "Ionut pushes the tag"). Reason: the repo is Cristea's personal repo, so only Cristea is admin and can pass the tag ruleset.
   - 2026-12-07: `v1.0` is tagged before the phone checks (replaces "after the W6-2 checks pass"): after the dry run on `main` and the `--export --delete` run. Reason: the phone checks should run on the published APK.
   - 2026-12-07: the privacy notice names the "Was this a stair climb?" answers before `v1.0`; their 12-month deletion is documented only (W6-m).
-  - 2026-12-07: the production freeze starts on Wednesday 2026-12-09 at 12:00.
+  - 2026-12-07: the production freeze starts on Wednesday 2026-12-09 at 12:00. Moved the same evening to 2026-12-07: no server change was waiting.
 - **Tester reports:** one line each (date, phone model, what happened, bug or wish, branch if fixed).
 - **Surprises from production:** field names, time zones, auth edges, memory.
 
