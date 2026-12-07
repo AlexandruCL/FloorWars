@@ -25,7 +25,7 @@ beforeEach(() => {
   apiMock.mockImplementation(async (_m: string, path: string) => {
     switch (path) {
       case '/seasons/active':
-        return { id: 3, starts_at: '', ends_at: '2026-12-07T00:00:00Z' };
+        return { id: 3, starts_at: '', ends_at: '2099-01-01T00:00:00Z' }; // must stay in the future
       case '/me/season-stats':
         return {
           season_id: 3,
