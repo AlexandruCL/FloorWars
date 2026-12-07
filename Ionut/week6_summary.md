@@ -16,22 +16,29 @@ Scope, decided by Ionut 2026-12-06: only what makes the app work. The checklist 
   signature checked against the release key, all four secrets required). The verify step was run
   locally on real APKs (release-key signed: pass; debug-signed: fail).
 
+- **W6-1 setup (Cristea, 2026-12-07):** keystore, the `release` environment (branch `main`, tags
+  `v*`), its four secrets and the `release tags` ruleset. #130 merged. Dry run 47825261124 on
+  `d30b98c` passed: first full release build, signed by `CN=FloorWars, O=FloorWars, C=RO`.
+- **Production (2026-12-07):** Cristea deployed `f060ba2` (#134, migration `0011_segment_label`).
+  healthz 200; season 4 active until 2026-12-21 00:00 UTC. The `server/` code on `main` is the same.
+
 ## Open
 
-- **W6-1:** Cristea creates the keystore, the `release` environment and its secrets, and the tag
-  ruleset (steps in #130), and reviews #130. Then the dry run, and after the W6-2 checks
-  Cristea pushes `v1.0` on the commit Ionut picks. A full local `assembleRelease` failed on
-  Ionut's Windows PC in native CMake builds (`build.ninja still dirty`), before signing; the
-  first full release build will be the CI dry run.
-- **W6-2:** Ionut runs `--export --delete` on production with a fresh test e-mail. The threshold
-  loop and the share card need Cristea's phone.
-- **W6-3 pilot** and **W6-4 freeze:** wait for Ionut's dates. Season 4 (created in the admin panel)
-  follows season 3, which ends 2026-12-07 00:00 UTC. Every player joins a team again in the new
-  season.
+- **Before the tag:** merge #139 (`--export` expects `segment_labels`) and #140 (the privacy notice
+  names the stair-climb answers; Cristea approves the text); a dry run on that `main`; Ionut runs
+  `--export --delete` on production with a fresh test e-mail.
+- **`v1.0`:** Ionut picks the commit, Cristea pushes the tag.
+- **Phones, on the `v1.0` APK (Cristea, with Ionut for the threshold loop):** the list is in
+  `cristea/week_6/finish_week_6.md` sections 4 and 5.
+- **W6-4 freeze, from 2026-12-09 12:00:** backup check, restore drill, rollback rehearsal.
+- **W6-3 pilot:** no outside testers before the demo on 2026-12-10 (Cristea, 2026-12-07).
+- **Asked by Cristea, waiting on Ionut:** after-merge review of #112, #113, #114 and #116; the stale
+  comment in `0008_w5_admin.py`; whether a paused season should hold uploads instead of rejecting
+  them.
 
 ## Documented, not built (Ionut decides later, 2026-12-06)
 
-- Findings W6-a to W6-l in `Ionut/week5_review_findings.md` (backup SAS and soft delete, admin
+- Findings W6-a to W6-m in `Ionut/week5_review_findings.md` (backup SAS and soft delete, admin
   network, GDPR G1/G2, static landing stickers, admin OTP bucket, geofence trust, Celery on the
   migrator URL, `DELETE /me` and closed seasons, concurrency tests, migration `0011` index,
   Dependabot #120 to #123).
