@@ -20,7 +20,6 @@ import {
 } from '../auth/session';
 import { MESSAGES } from '../data/useRead';
 import { DEV_SKIP_SIGN_IN } from '../config/devFlags';
-import { FloorSensorsDebug } from '../native/FloorSensorsDebug';
 import type { AuthStackParamList } from '../navigation/types';
 import { BuildingDrawing } from '../standings/BuildingDrawing';
 import { Pictogram } from '../ui/Pictogram';
@@ -183,7 +182,6 @@ export function EmailScreen({
       {DEV_SKIP_SIGN_IN && onDevSkipSignIn && (
         <NativeButton title="Skip sign-in (dev)" onPress={onDevSkipSignIn} />
       )}
-      {__DEV__ && <FloorSensorsDebug />}
     </Screen>
   );
 }

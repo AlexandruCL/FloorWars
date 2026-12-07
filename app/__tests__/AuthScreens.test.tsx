@@ -46,6 +46,14 @@ async function fillEmail(value: string, confirm = true) {
 }
 
 describe('EmailScreen', () => {
+  test('sign-in shows no sensor debug controls', async () => {
+    const props: any = { navigation, route: {} };
+    await render(<EmailScreen {...props} />);
+    expect(screen.getByText('Send code')).toBeTruthy();
+    expect(screen.queryByText('getStatus()')).toBeNull();
+    expect(screen.queryByText(/^FloorSensors:/)).toBeNull();
+  });
+
   test('rejects a malformed address without calling the server', async () => {
     await fillEmail('nope');
     expect(screen.getByText(/Enter a valid e-mail/)).toBeTruthy();

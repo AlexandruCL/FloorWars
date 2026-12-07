@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { api, ApiError } from '../src/api/client';
-import { clearReadCache, MESSAGES } from '../src/data/useRead';
+import { clearReadCache, clock, MESSAGES } from '../src/data/useRead';
 import { reasonText } from '../src/history/reasons';
 import { localMidnight, todayFigures, todayText } from '../src/history/today';
 import { FloorSensors } from '../src/native/floorSensors';
@@ -131,6 +131,15 @@ describe('today figures', () => {
       'Verified today: 0 steps, 2.3 m',
     );
   });
+
+  test('exactly one step is "1 step"', () => {
+    expect(todayText({ steps: 1, metres: 3 })).toBe(
+      'Verified today: 1 step, 3.0 m',
+    );
+    expect(todayText({ steps: 2, metres: 3 })).toBe(
+      'Verified today: 2 steps, 3.0 m',
+    );
+  });
 });
 
 describe('rejection reasons', () => {
@@ -221,6 +230,24 @@ describe('History screen', () => {
     expect(apiMock).toHaveBeenCalledWith('get', '/me/segments', {
       query: { limit: 50, cursor: undefined },
     });
+  });
+
+  test('a row time stays on one line', async () => {
+    segments = async () => page([seg({ id: 'a' })]);
+    await render(<HistoryScreen />);
+    // Hidden from screen readers: the row's label already reads the time.
+    const time = await screen.findByText(clock(NOW - 3600_000), {
+      includeHiddenElements: true,
+    });
+    expect(time.props.numberOfLines).toBe(1);
+  });
+
+  test('one climbed step reads "1 step", two read "2 steps"', async () => {
+    segments = async () =>
+      page([seg({ id: 'a', steps: 1 }), seg({ id: 'b', steps: 2 })]);
+    await render(<HistoryScreen />);
+    expect(await screen.findByText('1 step, 3.0 m up')).toBeTruthy();
+    expect(screen.getByText('2 steps, 3.0 m up')).toBeTruthy();
   });
 
   test('fewer steps scored than climbed says so; days get headers', () => {

@@ -12,6 +12,10 @@ updates:
     schedule: {interval: weekly}
     groups:
       npm: {patterns: ["*"]}
+    # @react-native/eslint-config 0.88.1 does not accept ESLint 10, so npm ci breaks (#109).
+    ignore:
+      - dependency-name: eslint
+        versions: [">=10"]
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly}

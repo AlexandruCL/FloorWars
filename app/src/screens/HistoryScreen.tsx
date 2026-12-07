@@ -56,22 +56,30 @@ function Row({ item, building }: { item: SegmentRecord; building: string }) {
   // The answer's buttons sit outside the accessible group, so a screen reader can reach them.
   return (
     <View style={styles.row}>
-      <View
-        style={styles.info}
-        accessible
-        accessibilityLabel={[
-          at,
-          building,
-          climbDetail(item),
-          statusWord(item),
-          fewer,
-          reason,
-        ]
-          .filter(Boolean)
-          .join(', ')}
+      {/* The group's label below already reads the time. */}
+      <Text
+        style={styles.time}
+        numberOfLines={1}
+        importantForAccessibility="no"
+        accessibilityElementsHidden
       >
-        <Text style={styles.time}>{at}</Text>
-        <View style={styles.body}>
+        {at}
+      </Text>
+      <View style={styles.main}>
+        <View
+          style={styles.info}
+          accessible
+          accessibilityLabel={[
+            at,
+            building,
+            climbDetail(item),
+            statusWord(item),
+            fewer,
+            reason,
+          ]
+            .filter(Boolean)
+            .join(', ')}
+        >
           <Text style={type.label}>{building}</Text>
           <Text style={styles.sub}>{climbDetail(item)}</Text>
           <View style={styles.statusLine}>
@@ -80,8 +88,6 @@ function Row({ item, building }: { item: SegmentRecord; building: string }) {
           </View>
           {reason && <Text style={styles.reason}>{reason}</Text>}
         </View>
-      </View>
-      <View style={styles.answer}>
         <StairsAnswer item={item} />
       </View>
     </View>
@@ -192,16 +198,17 @@ const styles = StyleSheet.create({
     backgroundColor: colors.night,
   },
   row: {
+    flexDirection: 'row',
+    gap: 12,
     paddingTop: 12,
     paddingBottom: 4,
     borderBottomWidth: 1,
     borderBottomColor: colors.hairline,
   },
-  info: { flexDirection: 'row', gap: 12 },
-  time: { ...type.label, width: 56, fontVariant: ['tabular-nums'] },
-  // Under the body column: the time's 56 plus the 12 gap.
-  answer: { marginLeft: 68 },
-  body: { flex: 1, gap: 2 },
+  time: { ...type.label, fontVariant: ['tabular-nums'] },
+  // The answer sits under the body, whatever the time's width.
+  main: { flex: 1 },
+  info: { gap: 2 },
   sub: { ...type.meta, color: colors.chalkDim },
   statusLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   reason: { ...type.body, fontSize: 15, lineHeight: 22 },
