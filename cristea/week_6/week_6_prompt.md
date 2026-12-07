@@ -248,6 +248,8 @@ After each checklist item, post one line: `W6-n done | verify: <command> → <su
   - 2026-12-07, W6-3: the debug-only `FloorSensorsDebug` strip is removed from sign-in and the file deleted (the sensor logger under You replaces it); "1 step" also in Home's "Verified today" and "verified steps" lines. Reason: the strip was meant to last only until the logger existed; same plural rule everywhere.
   - 2026-12-07, W6-2: the Wall shows the building drawing, each team's total and the last flip, with no separate points bar; the flip time uses the check-in format ("14:20 today", "14:20 yesterday"); "Live updates paused" shows only after the socket was open and dropped. Reason: one standings component; no stale-looking times; no false warning while the first connection opens.
   - 2026-12-07, W6-1: after a 404 the Yes/No buttons stay on the row; the export section is `segment_labels`, required like the other sections.
+  - 2026-12-07, W6-3: the History row time gets the same one-line fix as You (seen on the emulator). Reason: same bug, and the demo shows History.
+  - 2026-12-07, W6-5: this session pushes each branch and opens its PR in the merge order; Cristea merges each one on green CI.
   - 2026-12-07, final report: this session drafts Cristea's sections (detection algorithm, app architecture, evaluation, demo) after W6-4 and W6-5; Ionut's sections stay his.
 - **Phone checks for Cristea:** only items you could not run here.
 - **Surprises from the integration check:** field names, time zones, auth edges.
