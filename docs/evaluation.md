@@ -140,6 +140,107 @@ Notes for Ionut (`/config` review):
 - `min_ascent_m` and `max_ascent_m` change how the phone classifies, but uploads still have to fit the contract's segment bounds (2 to 120 m ascent). A value below 2 or above 120 changes no upload.
 - The app reads only `thresholds` and ignores `version`. Segments keep `classifier_version: rules-1` whatever the config holds.
 
+## Evaluation (Week 6, 2026-12-07)
+
+Plan section 10, Week 6: precision, recall and F1 per class, per device model and per placement, barometer coverage and the sessions-with-gaps rate. No tuning pass 3 (Cristea's decision, 2026-12-07), so the thresholds are the defaults from tuning pass 2 (`CLASSIFIER_VERSION` `rules-1`).
+
+Data: the 21 real traces in `traces/` (7 from the SM-S918B, 14 from the SM-G985F) and the 24 synthetic fixtures in `fixtures/synthetic/`, the same files as passes 1 and 2. No labelled walk was recorded this week, so no trace was added. No answer from the History prompt ("Was this a stair climb?") is counted: the label endpoint is not on production yet, and only answers given by 2026-12-09 12:00 would count.
+
+How it was run: `cd app/android && ./gradlew test ktlintCheck --rerun-tasks` on branch `docs/w6-finish` (base `a0604cb`), 2026-12-07: `BUILD SUCCESSFUL in 3m 22s`, 119 JUnit tests, 0 failures. For this section `TraceReplayTest` (commit `d421bd2`) also prints F1 and the same scores grouped by the `# device_model` and `# placement` header of each trace. F1 is 2 × hits / (predicted + expected), which equals 2PR / (P + R). `n/a` means the group has no trace of that class and none was predicted as it. Rules for the expected and predicted class are in "Confusion matrix" above.
+
+Real traces (`traces/`), printed by `realTraces`:
+
+```
+Trace replay: traces, 21 files
+true label      STAIRS  ELEVATOR     OTHER  expected
+stairs_up            3         0         0  STAIRS
+stairs_down          0         0         4  OTHER
+elevator_up          0         2         0  ELEVATOR
+walk_flat            0         0         6  OTHER
+shake                0         0         3  OTHER
+blow                 0         0         3  OTHER
+class              precision          recall              f1
+STAIRS            1.00 (3/3)      1.00 (3/3)            1.00
+ELEVATOR          1.00 (2/2)      1.00 (2/2)            1.00
+OTHER           1.00 (16/16)    1.00 (16/16)            1.00
+device samsung SM-G985F, 14 files
+class              precision          recall              f1
+STAIRS            1.00 (2/2)      1.00 (2/2)            1.00
+ELEVATOR           n/a (0/0)       n/a (0/0)             n/a
+OTHER           1.00 (12/12)    1.00 (12/12)            1.00
+device samsung SM-S918B, 7 files
+class              precision          recall              f1
+STAIRS            1.00 (1/1)      1.00 (1/1)            1.00
+ELEVATOR          1.00 (2/2)      1.00 (2/2)            1.00
+OTHER             1.00 (4/4)      1.00 (4/4)            1.00
+placement bag, 2 files
+class              precision          recall              f1
+STAIRS             n/a (0/0)       n/a (0/0)             n/a
+ELEVATOR           n/a (0/0)       n/a (0/0)             n/a
+OTHER             1.00 (2/2)      1.00 (2/2)            1.00
+placement hand, 13 files
+class              precision          recall              f1
+STAIRS            1.00 (2/2)      1.00 (2/2)            1.00
+ELEVATOR          1.00 (1/1)      1.00 (1/1)            1.00
+OTHER           1.00 (10/10)    1.00 (10/10)            1.00
+placement pocket, 6 files
+class              precision          recall              f1
+STAIRS            1.00 (1/1)      1.00 (1/1)            1.00
+ELEVATOR          1.00 (1/1)      1.00 (1/1)            1.00
+OTHER             1.00 (4/4)      1.00 (4/4)            1.00
+```
+
+Synthetic fixtures (`fixtures/synthetic/`), printed by `syntheticFixtures`; a regression check only, not evaluation (`fixtures/synthetic/README.md`):
+
+```
+Trace replay: fixtures/synthetic, 24 files
+true label      STAIRS  ELEVATOR     OTHER  expected
+stairs_up            4         0         0  STAIRS
+stairs_down          0         0         4  OTHER
+elevator_up          0         4         0  ELEVATOR
+walk_flat            0         0         4  OTHER
+shake                0         0         4  OTHER
+blow                 0         0         4  OTHER
+class              precision          recall              f1
+STAIRS            1.00 (4/4)      1.00 (4/4)            1.00
+ELEVATOR          1.00 (4/4)      1.00 (4/4)            1.00
+OTHER           1.00 (16/16)    1.00 (16/16)            1.00
+device SYNTHETIC, 24 files
+class              precision          recall              f1
+STAIRS            1.00 (4/4)      1.00 (4/4)            1.00
+ELEVATOR          1.00 (4/4)      1.00 (4/4)            1.00
+OTHER           1.00 (16/16)    1.00 (16/16)            1.00
+placement bag, 8 files
+class              precision          recall              f1
+STAIRS            1.00 (1/1)      1.00 (1/1)            1.00
+ELEVATOR          1.00 (2/2)      1.00 (2/2)            1.00
+OTHER             1.00 (5/5)      1.00 (5/5)            1.00
+placement hand, 8 files
+class              precision          recall              f1
+STAIRS            1.00 (1/1)      1.00 (1/1)            1.00
+ELEVATOR          1.00 (1/1)      1.00 (1/1)            1.00
+OTHER             1.00 (6/6)      1.00 (6/6)            1.00
+placement pocket, 8 files
+class              precision          recall              f1
+STAIRS            1.00 (2/2)      1.00 (2/2)            1.00
+ELEVATOR          1.00 (1/1)      1.00 (1/1)            1.00
+OTHER             1.00 (5/5)      1.00 (5/5)            1.00
+```
+
+The run with a `/config` body equal to the defaults (`aConfigEqualToTheDefaultsGivesIdenticalResults`) printed the same tables for both folders.
+
+Barometer coverage: 21 of 21 real traces have `# has_barometer,true` and pressure rows, as do both test phones (`docs/devices.md`). This is the coverage of our two phones only. Without a pilot we have no figure for students' phones.
+
+Sessions with gaps: 0 of 21 real traces have a pressure gap over 1 s (check 2 of `docs/trace_format.md`). `python tools/validate_traces/validate.py traces` gives 20 PASS and 1 FAIL, and the FAIL is `walk_flat_hand_20261028T215936Z` on check 5 (step rate 0.32 Hz, accepted on 2026-10-29), not on check 2. The longest gap between two pressure readings in any real trace is 0.111 s. These are 30-second recordings made with the app open. Gaps in a live service session with the screen off (Doze, battery savers) are not measured here: the service survival table in `docs/devices.md` is still pending.
+
+What the numbers say:
+
+- Every real trace gets its expected class: precision, recall and F1 are 1.00 for each class, on each phone and in each placement where that class has a trace. No trace has a `miss` line, so no trace would earn false points.
+- The set is too small to call this a measurement. STAIRS rests on 3 traces and ELEVATOR on 2. A perfect 3 of 3 is still consistent with a true recall as low as 0.29 (exact binomial 95 % interval, lower bound 0.025^(1/3)); 16 of 16 for OTHER gives a lower bound of 0.79.
+- Some groups have no evidence at all: no elevator ride on the SM-G985F, both rides in one lift, and the bag placement only in `walk_flat`. The table shows these as `n/a`, not as passes.
+- The margins from the Baseline section still hold: the elevator rides (0.586 and 0.693 m/s) sit inside the stairs speed band and are kept out of STAIRS only by their missing steps; the closest stairs climb is 4.35 steps per metre against the 4.0 floor.
+- The CI gate (`MIN_STAIRS_PRECISION = 0.9` on `traces/`) stays as it is and runs on every pull request that touches `app/`, `traces/`, `fixtures/` or `contracts/`.
+
 ## Baseline
 
 The numbers above come from commit `d3e4951` on `feat/w2-segmenter` (segmenter v1, rules classifier v1 with the plan 3.3 thresholds and `MIN_ELEVATOR_SPEED_MPS` at 0.5), run on 2026-11-02. No trace is misclassified, so neither matrix has `miss` lines. At `9e0deca`, with the elevator threshold at 1.0 m/s, both real rides were OTHER (see the Validation log).
