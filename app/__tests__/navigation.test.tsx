@@ -58,6 +58,26 @@ test('Buildings lists every building by name and a row opens Building', async ()
   ).toBeTruthy();
 });
 
+test('Wall view opens the wall for that building and Close returns', async () => {
+  const { setWallMode } = FloorSensors as unknown as Record<string, jest.Mock>;
+  await render(<RootNavigator isSignedIn />);
+  await fireEvent.press(await screen.findByText('Buildings'));
+  await fireEvent.press(
+    await screen.findByRole('button', { name: /^Alpha Tower/ }),
+  );
+  await fireEvent.press(
+    await screen.findByRole('button', { name: 'Wall view' }),
+  );
+  expect(
+    await screen.findByText('No climbs here yet this season.'),
+  ).toBeTruthy();
+  expect(screen.getByRole('header', { name: 'Alpha Tower' })).toBeTruthy();
+  expect(setWallMode).toHaveBeenLastCalledWith(true);
+  await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+  expect(await screen.findByRole('button', { name: 'Wall view' })).toBeTruthy();
+  expect(setWallMode).toHaveBeenLastCalledWith(false);
+});
+
 test('Buildings says so when none are set up', async () => {
   buildings = [];
   await render(<RootNavigator isSignedIn />);
