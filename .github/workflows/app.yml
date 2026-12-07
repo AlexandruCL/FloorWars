@@ -48,6 +48,15 @@ jobs:
         working-directory: app
         run: npm ci
 
+      # Robolectric downloads its android-all jar from Maven Central at test time; Maven Central
+      # answered 429 twice on 2026-12-07, so keep the jar between runs.
+      - name: Cache Robolectric jars
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('app/android/app/build.gradle') }}
+          restore-keys: robolectric-
+
       # Includes TraceReplayTest, the trace-replay gate (STAIRS precision on traces/).
       - name: ktlint and unit tests
         working-directory: app/android
