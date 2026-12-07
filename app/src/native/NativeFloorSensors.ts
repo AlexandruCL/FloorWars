@@ -90,6 +90,8 @@ export interface Spec extends TurboModule {
   readonly onRealtimeState: CodegenTypes.EventEmitter<RealtimeState>; // w4-realtime
   // The ClassifierConfig body of GET /config as JSON; stored and applied natively. w5-tuning
   setClassifierThresholds(json: string): void;
+  // Wall view: keep the screen on and turn to landscape (true), or undo both (false). w6-wall
+  setWallMode(on: boolean): void;
 }
 
 export default TurboModuleRegistry.getEnforcing<Spec>('FloorSensors');

@@ -300,6 +300,10 @@ class FloorSensorsModule(reactContext: ReactApplicationContext) :
 
     override fun clearRealtime() = realtime.clear()
 
+    // No current activity (app in the background): nothing to change.
+    override fun setWallMode(on: Boolean) =
+        WallMode.set(reactApplicationContext.currentActivity, on)
+
     private fun withOutbox(promise: Promise, call: (RoomSegmentOutbox) -> Any?) {
         try {
             val result = call(RoomSegmentOutbox.get(reactApplicationContext))
