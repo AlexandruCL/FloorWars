@@ -339,6 +339,22 @@ class FraudFlag(Base):
     resolution_note: Mapped[str | None] = mapped_column(Text)
 
 
+class SegmentLabel(Base):
+    """The user's answer to "was this a stair climb?" (0011_segment_label). No FK to
+    ``climb_segment``, like ``fraud_flag``: a partition drop must not block."""
+
+    __tablename__ = "segment_label"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
+    )
+    segment_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    is_stairs: Mapped[bool] = mapped_column(Boolean)
+    labelled_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 class TeamBuildingScore(Base):
     """Season totals (standings history, leaderboards); ownership uses the rolling window."""
 

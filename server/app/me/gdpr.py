@@ -38,6 +38,7 @@ from app.db.models import (
     OtpChallenge,
     RefreshToken,
     Season,
+    SegmentLabel,
     SegmentReceipt,
     TeamBuildingScore,
     TeamMembership,
@@ -64,6 +65,7 @@ SECTIONS: dict[str, type[Base]] = {
     "fraud_flags": FraudFlag,  # resolution_note (0008_w5_admin) comes with the column
     "sessions": RefreshToken,
     "receipts": SegmentReceipt,
+    "segment_labels": SegmentLabel,  # 0011_segment_label
 }
 # Never exported: the caller's own id on every row, and secrets.
 EXCLUDED = frozenset({"user_id", "token_hash"})
