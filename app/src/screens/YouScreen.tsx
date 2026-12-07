@@ -192,7 +192,9 @@ export function YouScreen({ navigation }: Props) {
               Date.parse(c.started_at),
             )}, ${climbDetail(c)}, ${statusWord(c)}`}
           >
-            <Text style={styles.time}>{clock(Date.parse(c.started_at))}</Text>
+            <Text style={styles.time} numberOfLines={1}>
+              {clock(Date.parse(c.started_at))}
+            </Text>
             <Text style={[styles.sub, styles.grow]}>{climbDetail(c)}</Text>
             <ClimbStatus item={c} />
           </View>
@@ -273,6 +275,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.hairline,
   },
-  time: { ...type.label, width: 56, fontVariant: ['tabular-nums'] },
+  time: { ...type.label, fontVariant: ['tabular-nums'] },
   grow: { flex: 1 },
 });

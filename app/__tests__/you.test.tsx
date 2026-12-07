@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { api } from '../src/api/client';
-import { clearReadCache } from '../src/data/useRead';
+import { clearReadCache, clock } from '../src/data/useRead';
 import { YouScreen } from '../src/screens/YouScreen';
 
 jest.mock('../src/api/client', () => ({
@@ -63,6 +63,15 @@ test('your team, season figures and the last three climbs', async () => {
   expect(screen.getByText('86 steps, 12.4 m up')).toBeTruthy();
   expect(screen.queryByText('10 steps, 12.4 m up')).toBeNull(); // only three
   expect(screen.getByText('All climbs')).toBeTruthy();
+});
+
+test('a recent climb time stays on one line', async () => {
+  await render(<YouScreen {...({ navigation } as any)} />);
+  const times = await screen.findAllByText(
+    clock(Date.parse('2026-11-26T12:02:00Z')),
+  );
+  expect(times).toHaveLength(3);
+  times.forEach(t => expect(t.props.numberOfLines).toBe(1));
 });
 
 test('Season results row: hidden before the season ends, shown after', async () => {

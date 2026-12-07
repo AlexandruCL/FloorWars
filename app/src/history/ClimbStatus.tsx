@@ -14,9 +14,11 @@ const STATUS: Record<
   rejected: { word: 'Not counted', icon: 'cross', color: colors.bad },
 };
 
-// "86 steps, 12.4 m up"
+// "86 steps, 12.4 m up"; "1 step" for exactly one.
 export const climbDetail = (s: SegmentRecord) =>
-  `${s.steps.toLocaleString('en-US')} steps, ${s.ascent_m.toFixed(1)} m up`;
+  `${s.steps.toLocaleString('en-US')} ${
+    s.steps === 1 ? 'step' : 'steps'
+  }, ${s.ascent_m.toFixed(1)} m up`;
 
 // A climb's status as a pictogram and a word, so it never rests on colour alone.
 export function ClimbStatus({ item }: { item: SegmentRecord }) {

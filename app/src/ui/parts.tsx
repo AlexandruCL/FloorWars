@@ -104,16 +104,14 @@ export function Screen({
   refreshControl?: ReactElement<RefreshControlProps>;
 }) {
   // Tab screens have no header above them, so they clear the status bar themselves.
+  // A margin, not content padding: scrolled content must stop below the status bar.
   const underHeader = useContext(HeaderShownContext);
   const { top } = useSafeAreaInsets();
   return (
     <ScrollView
       refreshControl={refreshControl}
-      style={styles.screen}
-      contentContainerStyle={[
-        styles.content,
-        !underHeader && { paddingTop: styles.content.paddingTop + top },
-      ]}
+      style={[styles.screen, !underHeader && { marginTop: top }]}
+      contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
     >
       {children}

@@ -223,6 +223,14 @@ describe('History screen', () => {
     });
   });
 
+  test('one climbed step reads "1 step", two read "2 steps"', async () => {
+    segments = async () =>
+      page([seg({ id: 'a', steps: 1 }), seg({ id: 'b', steps: 2 })]);
+    await render(<HistoryScreen />);
+    expect(await screen.findByText('1 step, 3.0 m up')).toBeTruthy();
+    expect(screen.getByText('2 steps, 3.0 m up')).toBeTruthy();
+  });
+
   test('fewer steps scored than climbed says so; days get headers', () => {
     const now = Date.parse('2026-11-26T12:00:00');
     expect(dayLabel(now - 3600_000, now)).toBe('Today');
