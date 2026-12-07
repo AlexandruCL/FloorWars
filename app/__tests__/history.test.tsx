@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { api, ApiError } from '../src/api/client';
-import { clearReadCache, MESSAGES } from '../src/data/useRead';
+import { clearReadCache, clock, MESSAGES } from '../src/data/useRead';
 import { reasonText } from '../src/history/reasons';
 import { localMidnight, todayFigures, todayText } from '../src/history/today';
 import { FloorSensors } from '../src/native/floorSensors';
@@ -230,6 +230,16 @@ describe('History screen', () => {
     expect(apiMock).toHaveBeenCalledWith('get', '/me/segments', {
       query: { limit: 50, cursor: undefined },
     });
+  });
+
+  test('a row time stays on one line', async () => {
+    segments = async () => page([seg({ id: 'a' })]);
+    await render(<HistoryScreen />);
+    // Hidden from screen readers: the row's label already reads the time.
+    const time = await screen.findByText(clock(NOW - 3600_000), {
+      includeHiddenElements: true,
+    });
+    expect(time.props.numberOfLines).toBe(1);
   });
 
   test('one climbed step reads "1 step", two read "2 steps"', async () => {
