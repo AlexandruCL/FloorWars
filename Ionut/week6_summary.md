@@ -21,12 +21,15 @@ Scope, decided by Ionut 2026-12-06: only what makes the app work. The checklist 
   `d30b98c` passed: first full release build, signed by `CN=FloorWars, O=FloorWars, C=RO`.
 - **Production (2026-12-07):** Cristea deployed `f060ba2` (#134, migration `0011_segment_label`).
   healthz 200; season 4 active until 2026-12-21 00:00 UTC. The `server/` code on `main` is the same.
+- **#139 and #140 merged (2026-12-07).** Dry runs on `49c6e52` (47891887987) and on `c6d4620`
+  (47895150271, the candidate for `v1.0`) passed with the same release certificate, SHA-256
+  `c945d6e0dc35c61368f386abbe299e8d03042e26d607d3957164022cda68a186`.
 
 ## Open
 
-- **Before the tag:** merge #139 (`--export` expects `segment_labels`) and #140 (the privacy notice
-  names the stair-climb answers; Cristea approves the text); a dry run on that `main`; Ionut runs
-  `--export --delete` on production with a fresh test e-mail.
+- **Before the tag:** Ionut runs `--export --delete` on production. A first try on 2026-12-07 with
+  a `+fwtest` address got 422 (sub-addresses are refused by design); it needs a real
+  `student.upt.ro` mailbox without an account worth keeping.
 - **`v1.0`:** Ionut picks the commit, Cristea pushes the tag.
 - **Phones, on the `v1.0` APK (Cristea, with Ionut for the threshold loop):** the list is in
   `cristea/week_6/finish_week_6.md` sections 4 and 5.
