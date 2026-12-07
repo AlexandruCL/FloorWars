@@ -148,10 +148,13 @@ After each item, one line: `W6-n done | verify: <command> → <summary line> | c
   - W6-2 e2e flags done (code) | verify: `python -m pytest -q tools/e2e` → 11 passed; ruff check/format (server config) on tools/e2e → clean | commit: 5033b55, PR #129.
   - W6-1 code done | verify: `gradlew :app:signingReport` release variant → debug.keystore without env, throwaway store/alias with env; `keytool -exportcert -storepass:env | sha256sum` → matches the keystore SHA-256; privacy-security-reviewer → 1 high, 2 medium, 1 low, all fixed | commits: 87eb673, 82e6890, fc7de66, PR #130.
   - W6-1 local release build (2026-12-06, after `npm ci`): `gradlew assembleRelease` with a throwaway key → BUILD FAILED before signing, in the native CMake builds of `react-native-nitro-image` and `react-native-vision-camera` (`ninja: manifest 'build.ninja' still dirty after 100 tries`; `ninja -d explain`: the prefab `react-native-nitro-modulesConfig.cmake` sits one folder above the path CMake recorded, so it re-configures forever). Windows-local native toolchain issue, not the signing change; the first full release build is the CI dry run. The workflow's verify step, extracted from `release.yml` and run on real APKs: throwaway-signed → exit 0 (digest matches the key); debug-signed → exit 1, `::error::the APK is not signed with the release key`.
+  - W6-2 export and delete done 2026-12-07 | verify: `e2e_check.py --export --delete` on production, test user → every step [OK], export with `segment_labels`, `DELETE /me: HTTP 204`, old token `HTTP 401` | commit: c6d4620 (script), f060ba2 (server).
+  - W6-1 `v1.0` published 2026-12-07 20:25 UTC | verify: release run 47905548608 → success; downloaded APK: `apksigner verify --print-certs` → `CN=FloorWars`, SHA-256 `c945d6e0...a186`; `aapt dump badging` → versionCode 1, versionName 1.0, not debuggable; `aapt dump permissions` → no location permission | commit: c6d4620.
+  - W6-1 done 2026-12-07 | verify: Ionut on a Galaxy S20+ (SM-G985F/DS, Android 13) with the published `v1.0` → signed in, Ranks loads, checked in, test climb shown | commit: c6d4620.
+  - W6-2 threshold loop done 2026-12-07 | verify: API log → `GET /v1/config HTTP/1.1" 200` at 21:23:36 UTC, after `rules-2` was activated; `rules-1` active again | commit: f060ba2 (server), c6d4620 (app).
+  - W6-4 done 2026-12-07 | verify: `pgbackrest info` → status ok, full 2026-12-06 14:15, diff 2026-12-07 21:36 UTC; `restore-drill.sh` → drill total: 60 s; rollback rehearsal (`deploy.log`) → deploy 22 s, rollback 21 s, deploy 18 s, healthz 200, Ranks loads, `current` c6d4620, `last_good` f060ba2 | commit: c6d4620.
 - **Blocked:** one line each, the question and the recommendation.
-  - W6-1: Cristea creates the keystore, the `release` environment and its four secrets (steps in PR #130); Ionut or Cristea add the `v*` tag ruleset; PR #130 merged; then the dry run `gh workflow run release.yml --ref main`.
-  - W6-2: PR #129 merged, then Ionut runs `e2e_check.py --export --delete` once with a fresh test e-mail; threshold loop and share card need Cristea's phone.
-  - W6-3 and W6-4: wait for Ionut's pilot and freeze dates.
+  - W6-2: the share cards on the `v1.0` APK (Cristea's phone).
 - **Decisions:** Ionut's answers only, one line each, dated, with the reason. You make no entries of your own.
   - 2026-12-06: Week 6 scope is only what makes the app work: the signed release APK, the Week 5 app checks on production, pilot operations and the freeze. The W6-a to W6-l findings and the other plan Week 6 items are documented, not built; Ionut decides later.
   - 2026-12-06: no fixed dates; Ionut decides when the pilot, the freeze and the demo happen.
@@ -166,6 +169,9 @@ After each item, one line: `W6-n done | verify: <command> → <summary line> | c
   - 2026-12-06: the four keystore secrets live in a GitHub Environment `release` (deployment rule: tags `v*` and branch `main`), not at repo level; the release job uses `environment: release`. Reason: repo-level secrets are readable from any branch by anyone with write access (security review).
   - 2026-12-06: a tag ruleset restricts creating, moving and deleting `v*` tags to repo admins. Reason: otherwise any pushed `v*` tag on unreviewed code publishes a release (security review).
   - 2026-12-06: Ionut picks the release commit on `main`; Cristea pushes the `v1.0` tag (replaces "Ionut pushes the tag"). Reason: the repo is Cristea's personal repo, so only Cristea is admin and can pass the tag ruleset.
+  - 2026-12-07: `v1.0` is tagged before the phone checks (replaces "after the W6-2 checks pass"): after the dry run on `main` and the `--export --delete` run. Reason: the phone checks should run on the published APK.
+  - 2026-12-07: the privacy notice names the "Was this a stair climb?" answers before `v1.0`; their 12-month deletion is documented only (W6-m).
+  - 2026-12-07: the production freeze starts on Wednesday 2026-12-09 at 12:00. Moved the same evening to 2026-12-07: no server change was waiting.
 - **Tester reports:** one line each (date, phone model, what happened, bug or wish, branch if fixed).
 - **Surprises from production:** field names, time zones, auth edges, memory.
 

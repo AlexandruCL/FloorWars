@@ -35,10 +35,10 @@ After joining a team the script also calls `GET /seasons`, `GET /me/season-stats
 ## `--export` and `--delete` (Week 6, GDPR on a test user)
 
 ```powershell
-.venv\Scripts\python.exe tools\e2e\e2e_check.py --email fresh-test@example.com --export --delete
+.venv\Scripts\python.exe tools\e2e\e2e_check.py --email <test address>@student.upt.ro --export --delete
 ```
 
-Use a fresh test e-mail, never a real player's account: `--delete` removes the account. The script asks you to type the e-mail again before it starts. After the socket checks (and the check-in and upload, if asked) it:
+Use a fresh test e-mail, never a real player's account: `--delete` removes the account. It must be a real mailbox on an allowed domain (production: `student.upt.ro`; another domain gets 403). The server refuses `+` addresses with 422, so `name+test@` does not work: borrow a mailbox that has no FloorWars account, with its owner's consent. The script asks you to type the e-mail again before it starts. After the socket checks (and the check-in and upload, if asked) it:
 
 1. `--export`: calls `GET /me/export` and expects 200 with every `MyDataExport` section; it prints only the size of each list, never the content;
 2. `--delete`: reads `GET /leaderboards?scope=team` (200), calls `DELETE /me` (expects 204), then calls the board again with the same access token and expects 401. The refresh checks are skipped, because the account and its tokens are gone.

@@ -46,6 +46,7 @@ Fixed items reach production with the next deploy of PR #126 (Ionut, steps in
 | W6-j | LOW | Missing concurrency tests: close vs an in-flight upload or scan, pause vs upload, `DELETE /me` vs a teammate's upload | Ionut | Test-only work **Documented, Ionut decides later (2026-12-06).** |
 | W6-k | LOW | `last_switch` has no btree `(user_id, lower(valid_during))`; `NOT VALID` + VALIDATE in one transaction gains nothing (0008, 0010); 0009 rewrote `game_event` once | Ionut | Needs a new migration `0011`; harmless at pilot volume. Rule for future migrations: `SET LOCAL lock_timeout`, VALIDATE in its own transaction. 0010 is applied in production and is never edited **Documented, Ionut decides later (2026-12-06).** |
 | W6-l | - | Dependabot #120-#123 are under 14 days old (#123 also fails CI) | Ionut, Cristea | Mergeable from 2026-12-17/18; comments on each PR **Documented, Ionut decides later (2026-12-06).** |
+| W6-m | LOW (GDPR) | `segment_label` rows (#134) are never purged: they outlive the 12-month `climb_segment` partitions until the account is deleted | Ionut | With W6-d: delete labels older than 12 months in the daily job, then change the privacy notice (#140 says "until you delete your account") **Found 2026-12-07; documented, Ionut decides later.** |
 
 ## Won't fix
 
