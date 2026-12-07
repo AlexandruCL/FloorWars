@@ -28,10 +28,14 @@ Scope, decided by Ionut 2026-12-06: only what makes the app work. The checklist 
   steps OK (export 200, delete 204, old token 401). A `+` address was refused first (422, by design).
 - **`v1.0` published (2026-12-07 20:25 UTC)** on `c6d4620`: https://github.com/AlexandruCL/FloorWars/releases/tag/v1.0.
   The downloaded APK has the release certificate, version 1.0, no location permission.
+- **`v1.0` on a real phone (Ionut, 2026-12-07, Galaxy S20+ SM-G985F/DS, Android 13):** sign-in, team,
+  Ranks, check-in, and a test climb that showed up in the app.
+- **Threshold loop (2026-12-07):** `rules-2` activated, the phone's `GET /v1/config` 200 in the log
+  afterwards, `rules-1` active again. The log proves the fetch, not that the phone applied it.
 
 ## Open
 
-- **Phones, on the `v1.0` APK (Cristea, with Ionut for the threshold loop):** the list is in
+- **Phones, on the `v1.0` APK (Cristea):** share cards and the rest of the list in
   `cristea/week_6/finish_week_6.md` sections 4 and 5.
 - **W6-4 freeze, from 2026-12-09 12:00:** backup check, restore drill, rollback rehearsal.
 - **W6-3 pilot:** no outside testers before the demo on 2026-12-10 (Cristea, 2026-12-07).
