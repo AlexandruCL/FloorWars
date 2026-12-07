@@ -24,12 +24,11 @@ Scope, decided by Ionut 2026-12-06: only what makes the app work. The checklist 
 - **#139 and #140 merged (2026-12-07).** Dry runs on `49c6e52` (47891887987) and on `c6d4620`
   (47895150271, the candidate for `v1.0`) passed with the same release certificate, SHA-256
   `c945d6e0dc35c61368f386abbe299e8d03042e26d607d3957164022cda68a186`.
+- **W6-2 export and delete on production (2026-12-07):** `--export --delete` on a test user, all
+  steps OK (export 200, delete 204, old token 401). A `+` address was refused first (422, by design).
 
 ## Open
 
-- **Before the tag:** Ionut runs `--export --delete` on production. A first try on 2026-12-07 with
-  a `+fwtest` address got 422 (sub-addresses are refused by design); it needs a real
-  `student.upt.ro` mailbox without an account worth keeping.
 - **`v1.0`:** Ionut picks the commit, Cristea pushes the tag.
 - **Phones, on the `v1.0` APK (Cristea, with Ionut for the threshold loop):** the list is in
   `cristea/week_6/finish_week_6.md` sections 4 and 5.

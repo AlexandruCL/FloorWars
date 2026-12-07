@@ -439,6 +439,7 @@ Done on the VM on 2026-12-06 (ops log below). The full step lists are in `infra/
 | 2026-12-06 16:43 | `e479374` | Restore drill, now with only the two `pgbackrest_*` secrets mounted | **58 s**: files 51 s, WAL replay done at 57 s; same row counts and checksums as at 15:42 |
 | 2026-12-06 | `e479374` | Week 6 preflight: `curl.exe -sI https://api.floorwars.me/healthz`; `cat /srv/floorwars/current` | healthz 200; `current` `e47937432a71a31c58ff267aacf303c0671c8bdd` |
 | 2026-12-07 15:12 (checked) | `f060ba2` | Week 6 deploy by Cristea: #134 (contract 0.12.0-draft, migration `0011_segment_label`), full SHA `f060ba235b3e3681586d1d4dde57042fc5f4daa9` | healthz 200; `/openapi.json` lists `/v1/me/segments/{segment_id}/label`; `PUT` on it without a token 401 |
+| 2026-12-07 (evening) | `f060ba2` | GDPR check on a test user (Ionut): `e2e_check.py --export --delete` from `main` `c6d4620` | All steps OK: export 200 with every section (`segment_labels` included; 2 devices, 2 memberships, 1 check-in, 0 segments), `DELETE /me` 204, the same access token 401 afterwards; healthz 200 after the run |
 
 The runbook's `ssh deploy@<VM_IP>` form was replaced by `sudo /srv/floorwars/deploy.sh` on the VM (same script; the deploy key is not on Ionut's current PC).
 
